@@ -11,7 +11,7 @@ import { Dialog, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from "@/comp
 import { PlatformBadge, PlatformIcon, StatusBadge } from "@/components/ui/platform";
 import { api, ApiError, errorMessage } from "@/lib/api-client";
 import { uploadFile } from "@/lib/upload";
-import { finalPostText, PLATFORM_META, PLATFORMS, platformLimits, textLength, validateMedia, type Platform, type ValidationIssue } from "@/lib/platforms";
+import { FOCUS_PLATFORMS, finalPostText, PLATFORM_META, platformLimits, textLength, validateMedia, type Platform, type ValidationIssue } from "@/lib/platforms";
 import { checkQuality } from "@/lib/quality";
 import { COMMON_TIMEZONES } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -515,7 +515,7 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
         <GlassCard>
           <CardTitle description="Each platform gets its own editable version.">Platforms</CardTitle>
           <div className="flex flex-wrap gap-2">
-            {PLATFORMS.map((p) => {
+            {FOCUS_PLATFORMS.map((p) => {
               const on = platforms.includes(p);
               return (
                 <button

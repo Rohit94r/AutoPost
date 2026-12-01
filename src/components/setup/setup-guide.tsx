@@ -9,7 +9,7 @@ import { GlassCard } from "@/components/ui/misc";
 import { PlatformIcon } from "@/components/ui/platform";
 import { api, errorMessage } from "@/lib/api-client";
 import { CONNECT_GUIDES, SERVER_GUIDES } from "@/lib/connect-guides";
-import { PLATFORM_META, PLATFORMS, type Platform } from "@/lib/platforms";
+import { FOCUS_PLATFORMS, isFocusPlatform, PLATFORM_META, type Platform } from "@/lib/platforms";
 import { cn } from "@/lib/utils";
 
 type StepId = "brand" | "apps" | "post" | "publish" | "autopilot" | "inbox";
@@ -193,7 +193,7 @@ function HowTo({ steps, label = "How to do it" }: { steps: string[]; label?: str
 function Apps({ platforms, connected, skipped, canManage, isAdmin, busy, onSkip, onUnskip }: { platforms: SetupGuideProps["platforms"]; connected: Platform[]; skipped: Set<string>; canManage: boolean; isAdmin: boolean; busy: string | null; onSkip: (id: string) => void; onUnskip: (id: string) => void }) {
   const [open, setOpen] = useState<Platform | null>(null);
   // Customers only see apps they can actually connect; admins also see the ones still to set up.
-  const visible = PLATFORMS.filter((p) => {
+  const visible = FOCUS_PLATFORMS.filter((p) => {
     const info = platforms.find((x) => x.platform === p);
     return isAdmin || connected.includes(p) || PLATFORM_META[p].connection === "credentials" || info?.configured;
   });
@@ -388,7 +388,7 @@ function ServerSetup({ checks, baseUrl, platforms, skipped, busy, onSkip, onUnsk
             <p className="text-xs text-fog">Each sign-in platform needs a developer app with this exact redirect URL. Bluesky, Mastodon, Telegram, Discord, WordPress and Custom website need no server setup.</p>
             <ul className="mt-3 space-y-2">
               {platforms
-                .filter((x) => SERVER_GUIDES[x.platform])
+                .filter((x) => SERVER_GUIDES[x.platform] && isFocusPlatform(x.platform))
                 .map((x) => {
                   const g = SERVER_GUIDES[x.platform]!;
                   return (

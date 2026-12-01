@@ -22,6 +22,19 @@ export const PLATFORMS = [
 ] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
+/**
+ * Platforms that are live for customers right now. Everything else is shown as
+ * "Coming soon" (dashboard, accounts, composer) instead of being offered for connection.
+ * "Blog website" covers both WordPress and custom-site webhooks.
+ */
+export const FOCUS_PLATFORMS = ["x", "linkedin", "instagram", "wordpress", "webhook"] as const satisfies readonly Platform[];
+export type FocusPlatform = (typeof FOCUS_PLATFORMS)[number];
+
+export const isFocusPlatform = (p: Platform): p is FocusPlatform => (FOCUS_PLATFORMS as readonly Platform[]).includes(p);
+
+/** Live platforms that aren't part of the current focus — shown as "Coming soon". */
+export const COMING_SOON_PLATFORMS = PLATFORMS.filter((p) => !isFocusPlatform(p));
+
 export interface PlatformLimits {
   maxChars: number;
   maxHashtags: number | null;

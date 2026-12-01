@@ -7,9 +7,10 @@ import { Reveal } from "@/components/landing/reveal";
 import { Story } from "@/components/landing/story";
 import { Button } from "@/components/ui/button";
 import { PlatformIcon } from "@/components/ui/platform";
-import { PLATFORM_META, PLATFORMS } from "@/lib/platforms";
+import { isFocusPlatform, PLATFORM_META, PLATFORMS } from "@/lib/platforms";
 import { PLANS } from "@/lib/plans";
 import { formatBytes } from "@/lib/utils";
+import { blogPosts } from "@/data/blog-posts";
 
 export default function Landing() {
   return (
@@ -40,6 +41,32 @@ export default function Landing() {
 
       <Platforms />
       <Bento />
+      <section id="blog" className="py-28">
+        <div className="mx-auto max-w-6xl px-5">
+          <div className="mb-10 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+            <div>
+              <p className="text-sm font-medium uppercase tracking-[0.2em] text-sun">FLOWT journal</p>
+              <h2 className="mt-3 font-display text-5xl text-white md:text-6xl">Ideas for smarter publishing.</h2>
+            </div>
+            <Link href="/blog" className="inline-flex items-center gap-2 text-moss hover:underline">
+              Explore all posts <ChevronRight className="size-4" />
+            </Link>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            {blogPosts.slice(0, 3).map((post) => (
+              <article key={post.slug} className="glass h-full p-6">
+                <p className="text-xs uppercase tracking-[0.18em] text-moss">{post.category}</p>
+                <h3 className="mt-4 font-display text-3xl leading-tight text-white">{post.title}</h3>
+                <p className="mt-3 text-sm leading-relaxed text-fog">{post.excerpt}</p>
+                <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4 text-sm text-stone">
+                  <span>{post.publishedAt}</span>
+                  <Link href={`/blog/${post.slug}`} className="text-moss hover:underline">Read</Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
       <Privacy />
       <Pricing />
       <FinalCta />
@@ -49,22 +76,31 @@ export default function Landing() {
 }
 
 function Nav() {
+  const navItems: Array<[string, string]> = [
+    ["#story", "How it works"],
+    ["/features", "Features"],
+    ["/blog", "Blog"],
+    ["#platforms", "Platforms"],
+    ["#privacy", "Privacy"],
+    ["#pricing", "Pricing"],
+  ];
+
   return (
     <header className="fixed inset-x-0 top-0 z-40 border-b border-white/8 bg-ink/60 backdrop-blur-xl backdrop-saturate-150">
       <nav className="mx-auto flex h-12 max-w-6xl items-center justify-between px-5 text-[13px]" aria-label="Main">
         <Logo className="[&_span]:text-xl [&_svg]:size-6" />
         <div className="hidden items-center gap-7 text-fog md:flex">
-          {[
-            ["#story", "How it works"],
-            ["#platforms", "Platforms"],
-            ["#features", "Features"],
-            ["#privacy", "Privacy"],
-            ["#pricing", "Pricing"],
-          ].map(([href, label]) => (
-            <a key={href} href={href} className="transition hover:text-white">
-              {label}
-            </a>
-          ))}
+          {navItems.map(([href, label]) =>
+            href.startsWith("/") ? (
+              <Link key={href} href={href} className="transition hover:text-white">
+                {label}
+              </Link>
+            ) : (
+              <a key={href} href={href} className="transition hover:text-white">
+                {label}
+              </a>
+            )
+          )}
         </div>
         <div className="flex items-center gap-4">
           <Link href="/sign-in" className="text-fog hover:text-white">
@@ -103,7 +139,7 @@ function Hero() {
       </div>
       <div className="mt-14 flex animate-rise flex-wrap items-center justify-center gap-2 [animation-delay:480ms]">
         {PLATFORMS.map((p) => (
-          <span key={p} className="glass grid size-10 place-items-center rounded-full! text-white" title={PLATFORM_META[p].label}>
+          <span key={p} className="glass grid size-10 place-items-center rounded-full! text-white" title={`${PLATFORM_META[p].label}${isFocusPlatform(p) ? "" : " (coming soon)"}`}>
             <PlatformIcon platform={p} className="size-4" />
           </span>
         ))}
@@ -129,7 +165,14 @@ function Platforms() {
                 <span className="grid size-11 place-items-center rounded-2xl text-white" style={{ backgroundColor: `${PLATFORM_META[p].color}33`, boxShadow: `inset 0 0 0 1px ${PLATFORM_META[p].color}55` }}>
                   <PlatformIcon platform={p} className="size-5" />
                 </span>
-                <span className="font-medium text-white">{PLATFORM_META[p].label}</span>
+                <span className="flex items-center gap-2">
+                  <span className="font-medium text-white">{PLATFORM_META[p].label}</span>
+                  {isFocusPlatform(p) ? (
+                    <span className="rounded-full bg-moss/20 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-moss">Live</span>
+                  ) : (
+                    <span className="rounded-full bg-white/8 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-stone">Soon</span>
+                  )}
+                </span>
                 <span className="text-xs text-stone">
                   {[PLATFORM_META[p].can.publish && "Publish", PLATFORM_META[p].can.comments === "read_reply" && "Replies", PLATFORM_META[p].can.metrics && "Analytics"].filter(Boolean).join(" · ")}
                 </span>

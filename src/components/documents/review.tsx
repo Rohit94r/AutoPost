@@ -8,7 +8,7 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { CardTitle, GlassCard, Notice, Spinner } from "@/components/ui/misc";
 import { PlatformIcon, StatusBadge } from "@/components/ui/platform";
 import { api, errorMessage } from "@/lib/api-client";
-import { PLATFORM_META, PLATFORMS, type Platform } from "@/lib/platforms";
+import { FOCUS_PLATFORMS, PLATFORM_META, type Platform } from "@/lib/platforms";
 import { cn } from "@/lib/utils";
 
 export interface Fact {
@@ -59,7 +59,7 @@ export function DocumentReview({ doc, onRefresh, onDeleted }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [directions, setDirections] = useState<{ id: string; title: string; angle: string; sample: string }[] | null>(null);
   const [direction, setDirection] = useState<string | null>(null);
-  const [platforms, setPlatforms] = useState<Platform[]>([...PLATFORMS]);
+  const [platforms, setPlatforms] = useState<Platform[]>([...FOCUS_PLATFORMS]);
   const [showText, setShowText] = useState(false);
 
   useEffect(() => {
@@ -249,7 +249,7 @@ export function DocumentReview({ doc, onRefresh, onDeleted }: Props) {
               ))}
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              {PLATFORMS.map((p) => (
+              {FOCUS_PLATFORMS.map((p) => (
                 <button key={p} aria-pressed={platforms.includes(p)} onClick={() => setPlatforms((c) => (c.includes(p) ? c.filter((x) => x !== p) : [...c, p]))} className={cn("flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm", platforms.includes(p) ? "border-moss/50 bg-moss/10 text-white" : "border-white/15 text-fog")}>
                   <PlatformIcon platform={p} className="size-3.5" /> {PLATFORM_META[p].label}
                 </button>

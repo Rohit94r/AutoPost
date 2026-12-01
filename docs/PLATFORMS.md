@@ -85,8 +85,13 @@ The app shows these same capabilities on the Accounts page, so users always know
 3. Set `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` and `REDDIT_USERNAME` (used in the required User-Agent). Posts go to the user's profile unless a subreddit is set in Accounts → Settings.
 
 ## X
-1. In the X Developer Console (https://console.x.com), create an app and set up **User authentication**: Read and write, Web App (confidential client), callback `…/social-accounts/x/callback`.
-2. Put the keys in `X_CLIENT_ID` and `X_CLIENT_SECRET`. Fund pay-per-use credits.
+1. In the X Developer Console (https://console.x.com), create an app, then open **User authentication settings**:
+   - **App permissions**: Read and write
+   - **Type of app**: Web App, Automated App or Bot (**Confidential client** — this is what issues a Client Secret)
+   - **Callback URI**: `{APP_BASE_URL}/api/v1/social-accounts/x/callback` (exact match)
+   - Fill Website URL, Organization name/URL, Terms of Service and Privacy Policy.
+2. On **Keys and tokens**, copy the **OAuth 2.0 Client ID** and **Client Secret** into `X_CLIENT_ID` and `X_CLIENT_SECRET`. Fund pay-per-use credits.
+   - Do **not** use the API Key/Secret, Bearer Token, or Access Token/Secret: those are OAuth 1.0a and will fail with `invalid_client`.
 3. Inbox replies and mentions cost reads, so they're off until you set `ENGAGEMENT_X_ENABLED=true`. API replies only work on posts that mention or quote the account.
 
 ## Bluesky, Mastodon, Telegram, Discord, WordPress, custom website

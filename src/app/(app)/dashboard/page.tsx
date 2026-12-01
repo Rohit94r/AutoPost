@@ -7,7 +7,7 @@ import { formatInZone } from "@/lib/time";
 import { formatBytes, timeAgo } from "@/lib/utils";
 import { requirePageContext } from "@/server/auth/session";
 import { channelSummaries, dashboardData } from "@/server/dashboard/service";
-import { PLATFORM_META } from "@/lib/platforms";
+import { COMING_SOON_PLATFORMS, FOCUS_PLATFORMS, PLATFORM_META } from "@/lib/platforms";
 import { PlatformIcon } from "@/components/ui/platform";
 import { integrationStatus } from "@/server/env";
 import { setupProgress } from "@/server/setup/service";
@@ -187,7 +187,7 @@ export default async function DashboardPage() {
           Your channels
         </CardTitle>
         {channels.length === 0 ? (
-          <EmptyState title="No channels yet" description="Connect Instagram, LinkedIn, X, YouTube and more." action={<Button asChild size="sm"><Link href="/accounts">Connect accounts</Link></Button>} />
+          <EmptyState title="No channels yet" description="Connect X, LinkedIn, Instagram or your blog website to see them here." action={<Button asChild size="sm"><Link href="/accounts">Connect accounts</Link></Button>} />
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {channels.map((ch) => (
@@ -213,6 +213,29 @@ export default async function DashboardPage() {
             ))}
           </ul>
         )}
+      </GlassCard>
+
+      <GlassCard className="mt-4">
+        <CardTitle description="X, LinkedIn, Instagram and your blog website are live. These networks are next on the roadmap.">Platforms</CardTitle>
+        <div className="flex flex-wrap gap-2">
+          {FOCUS_PLATFORMS.map((p) => (
+            <Link key={p} href="/accounts" className="flex items-center gap-2 rounded-xl border border-moss/30 bg-moss/8 px-3 py-2 text-sm text-white transition hover:border-moss/60">
+              <PlatformIcon platform={p} />
+              {PLATFORM_META[p].label}
+              <span className="rounded-full bg-moss/20 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-moss">Live</span>
+            </Link>
+          ))}
+        </div>
+        <p className="mb-2 mt-5 text-xs font-medium uppercase tracking-[0.18em] text-stone">Coming soon</p>
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+          {COMING_SOON_PLATFORMS.map((p) => (
+            <li key={p} className="flex items-center gap-2 rounded-xl border border-white/6 bg-black/20 px-3 py-2 text-sm text-stone" title={`${PLATFORM_META[p].label} is coming soon`}>
+              <PlatformIcon platform={p} className="size-4 opacity-60" />
+              <span className="min-w-0 flex-1 truncate">{PLATFORM_META[p].label}</span>
+              <span className="rounded-full bg-white/8 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide">Soon</span>
+            </li>
+          ))}
+        </ul>
       </GlassCard>
 
       <GlassCard className="mt-4">

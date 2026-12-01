@@ -9,7 +9,7 @@ import { GlassCard, Notice } from "@/components/ui/misc";
 import { Dialog } from "@/components/ui/overlay";
 import { PlatformIcon, StatusBadge } from "@/components/ui/platform";
 import { api, errorMessage } from "@/lib/api-client";
-import { PLATFORM_META, PLATFORMS, type Platform, type PlatformGroup } from "@/lib/platforms";
+import { COMING_SOON_PLATFORMS, isFocusPlatform, PLATFORM_META, PLATFORMS, type Platform, type PlatformGroup } from "@/lib/platforms";
 import { cn, timeAgo } from "@/lib/utils";
 
 export interface AccountView {
@@ -46,7 +46,9 @@ const GROUPS: { id: PlatformGroup; label: string }[] = [
 
 /** `isAdmin`: the operator also sees platforms that aren't set up yet, with setup hints. Customers only see what they can use. */
 export function Accounts({ accounts, platforms: allPlatforms, canManage, baseUrl, isAdmin }: { accounts: AccountView[]; platforms: PlatformView[]; canManage: boolean; baseUrl: string; isAdmin: boolean }) {
-  const platforms = isAdmin ? allPlatforms : allPlatforms.filter((p) => PLATFORM_META[p.platform].connection === "credentials" || p.configured || accounts.some((a) => a.platform === p.platform && a.status !== "disconnected"));
+  // Only the current focus platforms are connectable; the rest are listed as "Coming soon".
+  const focusPlatforms = allPlatforms.filter((p) => isFocusPlatform(p.platform));
+  const platforms = isAdmin ? focusPlatforms : focusPlatforms.filter((p) => PLATFORM_META[p.platform].connection === "credentials" || p.configured || accounts.some((a) => a.platform === p.platform && a.status !== "disconnected"));
   const router = useRouter();
   const params = useSearchParams();
   const [busy, setBusy] = useState<string | null>(null);
@@ -66,6 +68,7 @@ export function Accounts({ accounts, platforms: allPlatforms, canManage, baseUrl
   }, [params, router]);
 
   async function connect(p: PlatformView) {
+    if (!isFocusPlatform(p.platform)) return toast.message(`${PLATFORM_META[p.platform].label} is coming soon.`);
     if (PLATFORM_META[p.platform].connection === "credentials") return setCredFor(p);
     setBusy(`c-${p.platform}`);
     try {
@@ -150,6 +153,20 @@ export function Accounts({ accounts, platforms: allPlatforms, canManage, baseUrl
           </section>
         );
       })}
+
+      <section>
+        <h2 className="mb-3 text-xs font-medium uppercase tracking-[0.18em] text-stone">Coming soon</h2>
+        <p className="mb-3 text-sm text-fog">We&apos;re building these next. X, LinkedIn, Instagram and your blog website are ready to connect today.</p>
+        <div className="flex flex-wrap gap-2">
+          {COMING_SOON_PLATFORMS.map((p) => (
+            <span key={p} className="flex items-center gap-2 rounded-xl border border-white/6 bg-black/20 px-3 py-2 text-sm text-stone" title={`${PLATFORM_META[p].label} is coming soon`}>
+              <PlatformIcon platform={p} className="size-4 opacity-60" />
+              {PLATFORM_META[p].label}
+              <span className="rounded-full bg-white/8 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide">Soon</span>
+            </span>
+          ))}
+        </div>
+      </section>
 
       <Dialog
         open={Boolean(confirm)}
