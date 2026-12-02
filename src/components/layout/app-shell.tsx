@@ -20,6 +20,8 @@ import {
   Rocket,
   Settings,
   ShieldAlert,
+  Sparkles,
+  TrendingUp,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -41,9 +43,11 @@ const NAV = [
   { section: "Create", items: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/compose", label: "Create post", icon: PenSquare },
+    { href: "/studio", label: "Studio", icon: Sparkles },
   ] },
   { section: "Engage", items: [
     { href: "/inbox", label: "Inbox", icon: Inbox },
+    { href: "/grow", label: "Grow", icon: TrendingUp },
   ] },
   { section: "Publish", items: [
     { href: "/calendar", label: "Calendar", icon: CalendarDays },
