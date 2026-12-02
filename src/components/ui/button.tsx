@@ -5,23 +5,22 @@ import { cn } from "@/lib/utils";
 import { Spinner } from "./misc";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all duration-200 disabled:pointer-events-none disabled:opacity-50 cursor-pointer select-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-all duration-150 disabled:pointer-events-none disabled:opacity-50 cursor-pointer select-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        primary:
-          "bg-linear-to-b from-[#b6f5c9] to-[#6fe3a1] text-ink shadow-[0_8px_30px_-8px_rgba(110,231,161,0.6)] hover:brightness-105 hover:shadow-[0_10px_36px_-8px_rgba(110,231,161,0.8)] active:scale-[0.98]",
-        light: "bg-white text-ink hover:bg-white/90 active:scale-[0.98]",
-        glass: "glass rounded-xl! text-mist hover:bg-white/15 active:scale-[0.98]",
-        ghost: "text-fog hover:text-mist hover:bg-white/8",
-        outline: "border border-white/20 text-mist hover:bg-white/8 hover:border-white/30",
+        primary: "bg-white text-zinc-950 hover:bg-zinc-200 active:scale-[0.98]",
+        light: "bg-white text-zinc-950 hover:bg-zinc-200 active:scale-[0.98]",
+        glass: "border border-white/[0.12] bg-white/[0.05] text-white hover:bg-white/[0.1] active:scale-[0.98]",
+        ghost: "text-zinc-400 hover:text-white hover:bg-white/[0.06]",
+        outline: "border border-white/[0.14] text-zinc-200 hover:bg-white/[0.06] hover:border-white/[0.24]",
         danger: "bg-red-500/85 text-white hover:bg-red-500 active:scale-[0.98]",
       },
       size: {
         sm: "h-8 px-3 text-xs rounded-lg",
-        md: "h-10 px-4 text-sm rounded-xl",
-        lg: "h-12 px-6 text-base rounded-2xl",
-        icon: "size-9 rounded-xl",
+        md: "h-9 px-4 text-sm rounded-lg",
+        lg: "h-11 px-5 text-sm rounded-xl",
+        icon: "size-9 rounded-lg",
       },
     },
     defaultVariants: { variant: "primary", size: "md" },
@@ -33,21 +32,29 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   loading?: boolean;
 }
 
-export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, variant, size, asChild, loading, children, disabled, ...props }, ref) => {
-  const Comp = asChild ? Slot.Root : "button";
-  return (
-    <Comp ref={ref} className={cn(buttonVariants({ variant, size }), className)} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
-      {asChild ? (
-        children
-      ) : (
-        <>
-          {loading && <Spinner className="size-4" />}
-          {children}
-        </>
-      )}
-    </Comp>
-  );
-});
+export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
+  ({ className, variant, size, asChild, loading, children, disabled, ...props }, ref) => {
+    const Comp = asChild ? Slot.Root : "button";
+    return (
+      <Comp
+        ref={ref}
+        className={cn(buttonVariants({ variant, size }), className)}
+        disabled={disabled || loading}
+        aria-busy={loading || undefined}
+        {...props}
+      >
+        {asChild ? (
+          children
+        ) : (
+          <>
+            {loading && <Spinner className="size-4" />}
+            {children}
+          </>
+        )}
+      </Comp>
+    );
+  },
+);
 Button.displayName = "Button";
 
 export { buttonVariants };

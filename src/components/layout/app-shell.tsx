@@ -108,9 +108,9 @@ export function AppShell({ user, workspace, memberships, isAdmin, channels, setu
                       active ? "bg-white/12 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]" : "text-fog hover:bg-white/6 hover:text-white",
                     )}
                   >
-                    <item.icon className={cn("size-4 transition", active ? "text-moss" : "text-stone group-hover:text-mist")} />
+                    <item.icon className={cn("size-4 transition", active ? "text-white" : "text-zinc-500 group-hover:text-zinc-300")} />
                     <span className="flex-1">{item.label}</span>
-                    {item.href === "/inbox" && totalOpen > 0 && <span className="rounded-full bg-dawn/90 px-1.5 text-[10px] font-semibold text-ink">{totalOpen}</span>}
+                    {item.href === "/inbox" && totalOpen > 0 && <span className="rounded-full bg-white px-1.5 text-[10px] font-semibold text-zinc-950">{totalOpen}</span>}
                   </Link>
                 </li>
               );
@@ -171,18 +171,18 @@ export function AppShell({ user, workspace, memberships, isAdmin, channels, setu
 
   return (
     <div className="flex min-h-dvh">
-      <aside className="glass-strong sticky top-3 m-3 hidden h-[calc(100dvh-1.5rem)] w-64 shrink-0 flex-col rounded-3xl! lg:flex">
-        <div className="px-5 pb-4 pt-5">
-          <Link href="/dashboard" className="flex items-center gap-2.5 text-white">
-            <LogoMark />
-            <span className="font-display text-2xl">FLOWT</span>
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-white/[0.08] bg-[#0a0a0a] lg:flex">
+        <div className="flex h-14 items-center px-5">
+          <Link href="/dashboard" className="flex items-center gap-2 text-white">
+            <LogoMark className="size-5" />
+            <span className="text-[16px] font-semibold tracking-tight">FLOWT</span>
           </Link>
         </div>
-        <div className="px-3 pb-4">
+        <div className="px-3 pb-3">
           <WorkspaceSwitcher workspace={workspace} memberships={memberships} />
         </div>
         {nav}
-        <div className="border-t border-white/8 p-3">
+        <div className="border-t border-white/[0.08] p-3">
           <Button asChild className="w-full">
             <Link href="/compose">
               <PenSquare /> New post
@@ -193,13 +193,14 @@ export function AppShell({ user, workspace, memberships, isAdmin, channels, setu
 
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <button className="absolute inset-0 bg-black/60" aria-label="Close menu" onClick={() => setOpen(false)} />
-          <aside className="glass-strong absolute inset-y-2 left-2 flex w-72 flex-col rounded-3xl!">
-            <div className="flex items-center justify-between px-5 py-4">
+          <button className="absolute inset-0 bg-black/70" aria-label="Close menu" onClick={() => setOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col border-r border-white/[0.08] bg-[#0a0a0a]">
+            <div className="flex h-14 items-center justify-between px-5">
               <span className="flex items-center gap-2 text-white">
-                <LogoMark /> <span className="font-display text-2xl">FLOWT</span>
+                <LogoMark className="size-5" />
+                <span className="text-[16px] font-semibold tracking-tight">FLOWT</span>
               </span>
-              <button aria-label="Close menu" onClick={() => setOpen(false)} className="rounded-lg p-1 text-fog">
+              <button aria-label="Close menu" onClick={() => setOpen(false)} className="rounded-lg p-1 text-zinc-400 hover:text-white">
                 <X className="size-5" />
               </button>
             </div>
@@ -212,16 +213,15 @@ export function AppShell({ user, workspace, memberships, isAdmin, channels, setu
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 px-4 lg:px-6">
-          <div className="absolute inset-0 -z-10 bg-linear-to-b from-ink/85 to-transparent backdrop-blur-[2px]" />
-          <button className="glass grid size-10 place-items-center rounded-xl! lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}>
-            <Menu className="size-5" />
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-white/[0.08] bg-[#0d0d0d]/85 px-4 backdrop-blur-md lg:px-6">
+          <button className="grid size-9 place-items-center rounded-lg border border-white/[0.1] bg-white/[0.04] lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}>
+            <Menu className="size-4" />
           </button>
           <div className="flex-1" />
           <Notifications />
           <UserMenu user={user} />
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-16 pt-2 lg:px-6">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-6 lg:px-8">{children}</main>
       </div>
     </div>
   );
@@ -231,15 +231,15 @@ function WorkspaceSwitcher({ workspace, memberships }: Pick<Props, "workspace" |
   const router = useRouter();
   return (
     <DM.Root>
-      <DM.Trigger className="flex w-full items-center gap-3 rounded-xl bg-black/25 px-3 py-2.5 text-left transition hover:bg-black/35">
-        <span className="grid size-8 place-items-center rounded-lg bg-linear-to-br from-sun/80 to-moss-strong/80 text-sm font-bold text-ink">{workspace.name.slice(0, 1).toUpperCase()}</span>
+      <DM.Trigger className="flex w-full items-center gap-2.5 rounded-lg border border-white/[0.08] bg-[#121212] px-2.5 py-2 text-left transition hover:border-white/[0.16]">
+        <span className="grid size-7 place-items-center rounded-md bg-white text-xs font-bold text-zinc-950">{workspace.name.slice(0, 1).toUpperCase()}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-white">{workspace.name}</span>
-          <span className="block text-[11px] capitalize text-stone">
-            {workspace.plan} plan · {workspace.role}
+          <span className="block truncate text-xs font-medium text-white">{workspace.name}</span>
+          <span className="block text-[11px] capitalize text-zinc-400">
+            {workspace.plan} &middot; {workspace.role}
           </span>
         </span>
-        <ChevronsUpDown className="size-4 text-stone" />
+        <ChevronsUpDown className="size-3.5 text-zinc-500" />
       </DM.Trigger>
       <DM.Portal>
         <DM.Content align="start" sideOffset={6} className="glass-strong z-50 min-w-56 rounded-xl! p-1.5">

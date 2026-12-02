@@ -2,6 +2,7 @@ import { AlertTriangle, CalendarClock, CheckCircle2, FileScan, Link2, PenSquare,
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { CardTitle, EmptyState, GlassCard, PageHeader, Stat } from "@/components/ui/misc";
+import { ColorPlatformTile } from "@/components/marketing/ColorPlatformTile";
 import { PlatformBadge, PlatformIcon, StatusBadge } from "@/components/ui/platform";
 import { COMING_SOON_PLATFORMS, FOCUS_PLATFORMS, PLATFORM_META } from "@/lib/platforms";
 import { formatInZone } from "@/lib/time";
@@ -238,15 +239,10 @@ export default async function DashboardPage() {
                   className="group flex items-center justify-between rounded-2xl border border-white/8 bg-black/20 p-3.5 transition hover:border-white/20"
                 >
                   <span className="flex items-center gap-2.5">
-                    <span
-                      className="grid size-8 place-items-center rounded-xl text-white"
-                      style={{ backgroundColor: `${PLATFORM_META[ch.platform].color}33` }}
-                    >
-                      <PlatformIcon platform={ch.platform} className="size-4" />
-                    </span>
+                    <ColorPlatformTile platform={ch.platform} className="size-8 rounded-lg" />
                     <span>
                       <span className="block text-sm font-medium text-white">{PLATFORM_META[ch.platform].label}</span>
-                      <span className="block text-xs text-stone">{ch.posts30d} posts &middot; 30d</span>
+                      <span className="block text-xs text-zinc-400">{ch.posts30d} posts &middot; 30d</span>
                     </span>
                   </span>
                   {ch.openComments > 0 && (
@@ -271,11 +267,11 @@ export default async function DashboardPage() {
               <Link
                 key={p}
                 href="/accounts"
-                className="inline-flex items-center gap-2 rounded-xl border border-moss/30 bg-moss/8 px-3 py-1.5 text-xs font-medium text-white transition hover:border-moss/60"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/[0.1] bg-[#161616] px-2.5 py-1.5 text-xs font-medium text-white transition hover:border-white/[0.22]"
               >
-                <PlatformIcon platform={p} className="size-3.5" />
+                <ColorPlatformTile platform={p} className="size-5 rounded-md" />
                 {PLATFORM_META[p].label}
-                <span className="rounded-full bg-moss/20 px-1.5 py-0.5 text-[10px] uppercase text-moss">Live</span>
+                <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] uppercase text-emerald-400">Live</span>
               </Link>
             ))}
           </div>
