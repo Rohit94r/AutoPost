@@ -1,143 +1,165 @@
-import Image from "next/image";
+import React from "react";
 import Link from "next/link";
-import { ArrowRight, Bot, CheckCircle2, Inbox, LayoutGrid, Sparkles, Zap } from "lucide-react";
-import { Logo } from "@/components/brand";
-import { Button } from "@/components/ui/button";
+import { ArrowRight, Bot, CheckCircle2, FileCheck2, Globe, Inbox, Layers, ShieldCheck } from "lucide-react";
+import { Header } from "@/components/marketing/Header";
+import { Footer } from "@/components/marketing/Footer";
+import { CtaBanner } from "@/components/marketing/FaqAndCta";
+import { AirplaneConnections } from "@/components/marketing/AirplaneConnections";
+import { PlatformIcon } from "@/components/ui/platform";
 
-const featureGroups = [
+export const metadata = { title: "Features" };
+
+const FEATURE_GROUPS = [
   {
-    icon: LayoutGrid,
+    icon: Layers,
     title: "One source of truth",
-    text: "Create once, then shape every post for the platform it belongs on without losing your original voice or facts.",
+    text: "Create once, then shape every post for LinkedIn, X, Instagram, and your website without losing your original voice or facts.",
+  },
+  {
+    icon: FileCheck2,
+    title: "Document-to-post with fact checks",
+    text: "Upload PDFs, reports, or release notes. FLOWT extracts claims and flags any number not present in your source.",
   },
   {
     icon: Inbox,
     title: "Unified conversation inbox",
-    text: "Follow mentions, comments, and replies in one place and respond from a single queue instead of platform-by-platform chaos.",
+    text: "Follow comments and mentions across your connected channels and reply from a single queue instead of switching tabs.",
   },
   {
     icon: Bot,
     title: "Autopilot with guardrails",
-    text: "Hand off repetitive replies and summaries while keeping approvals, safety checks, and brand context in the loop.",
+    text: "Draft-first AI reply suggestions tuned to your brand voice. Keep human approval on until you trust a rule.",
+  },
+];
+
+const FOCUS_CHANNELS = [
+  {
+    id: "linkedin" as const,
+    name: "LinkedIn",
+    detail: "Publish text, images, and carousels to your profile via official OAuth. Token expiry reminders built in.",
   },
   {
-    icon: Sparkles,
-    title: "Voice that still sounds like you",
-    text: "Use your own sample content to tune the tone, phrasing, and structure of every draft so it feels natural.",
+    id: "x" as const,
+    name: "X (Twitter)",
+    detail: "Ship single posts and threads with live weighted character counting and link-cost awareness.",
+  },
+  {
+    id: "instagram" as const,
+    name: "Instagram",
+    detail: "Publish photos and Reels to Business & Creator accounts with automatic JPEG/aspect-ratio preparation.",
+  },
+  {
+    id: "wordpress" as const,
+    name: "Website (WordPress & Webhooks)",
+    detail: "Auto-post formatted articles to WordPress or send HMAC-signed JSON payloads to any custom site.",
   },
 ];
-
-const checklist = [
-  "Official account connections for each platform",
-  "Drafts shaped for platform-specific formats",
-  "Post approval checkpoints before publication",
-  "Comment and mention triage from one inbox",
-  "Document-to-post extraction with fact checks",
-  "Clear status tracking for every publishing job",
-];
-
-export const metadata = { title: "Features" };
 
 export default function FeaturesPage() {
   return (
-    <div className="min-h-dvh bg-ink pb-20 text-mist">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-ink/75 backdrop-blur-xl">
-        <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-          <Logo href="/" />
-          <div className="hidden items-center gap-6 text-sm text-fog md:flex">
-            <Link href="/features" className="text-white">Features</Link>
-            <Link href="/blog" className="hover:text-white">Blog</Link>
-            <Link href="/help" className="hover:text-white">Help</Link>
-          </div>
-          <Button asChild size="sm" className="rounded-full px-4">
-            <Link href="/sign-up">Get started</Link>
-          </Button>
-        </nav>
-      </header>
+    <div className="min-h-dvh bg-site text-foreground">
+      <Header />
 
       <main>
-        <section className="relative isolate overflow-hidden px-5 pt-20">
-          <Image src="/images/hero-peaks.webp" alt="" fill priority sizes="100vw" className="-z-20 object-cover opacity-40" />
-          <div className="absolute inset-0 -z-10 bg-linear-to-b from-ink via-ink/85 to-ink" />
-          <div className="mx-auto max-w-6xl">
-            <p className="text-sm font-medium uppercase tracking-[0.25em] text-sun">Built for modern publishing</p>
-            <h1 className="mt-5 max-w-4xl font-display text-5xl leading-none text-white md:text-7xl">
-              Flow from idea to audience without losing control.
-            </h1>
-            <p className="mt-5 max-w-2xl text-lg text-fog">
-              FLOWT gives creators, founders, and marketing teams one place to draft, review, publish, and respond—without bouncing between a dozen tabs.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-4">
-              <Button asChild size="lg" className="rounded-full px-7">
-                <Link href="/sign-up">Start free</Link>
-              </Button>
-              <Button asChild size="lg" variant="glass" className="rounded-full px-7">
-                <Link href="/blog">See blog</Link>
-              </Button>
+        <section className="relative isolate overflow-hidden border-b border-border/60">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[36rem] bg-dots" />
+          <div className="mx-auto max-w-(--site-width) px-4 pt-14 pb-16 sm:px-6 sm:pt-20 lg:px-8">
+            <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
+              <div>
+                <p className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+                  Built for daily publishing
+                </p>
+                <h1 className="mt-4 font-display text-[2.5rem] leading-[1.04] font-[430] tracking-[-0.03em] text-balance sm:text-6xl">
+                  From idea to every channel, <span className="italic text-highlight">without busywork.</span>
+                </h1>
+                <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground">
+                  FLOWT gives creators, founders, and teams one workspace to draft, fact-check, schedule, publish, and reply—backed by official APIs.
+                </p>
+                <div className="mt-8 flex flex-wrap gap-3">
+                  <Link
+                    href="/sign-up"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-[15px] font-medium text-primary-foreground transition-colors hover:bg-primary/85"
+                  >
+                    Start free <ArrowRight className="size-4" />
+                  </Link>
+                  <Link
+                    href="/blog"
+                    className="inline-flex h-11 items-center justify-center rounded-lg border border-border bg-card px-5 text-[15px] font-medium text-foreground shadow-border transition-colors hover:bg-muted"
+                  >
+                    Read the journal
+                  </Link>
+                </div>
+              </div>
+
+              <AirplaneConnections compact />
             </div>
           </div>
         </section>
 
-        <section className="mx-auto mt-20 max-w-6xl px-5">
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {featureGroups.map(({ icon: Icon, title, text }) => (
-              <div key={title} className="glass h-full p-6">
-                <div className="mb-5 inline-flex rounded-2xl bg-moss/10 p-3 text-moss ring-1 ring-moss/20">
-                  <Icon className="size-5" />
-                </div>
-                <h2 className="text-xl font-semibold text-white">{title}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-fog">{text}</p>
+        <section className="mx-auto max-w-(--site-width) px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {FEATURE_GROUPS.map(({ icon: Icon, title, text }) => (
+              <div
+                key={title}
+                className="flex flex-col rounded-2xl border border-border/70 bg-card p-6 shadow-border transition-shadow hover:shadow-border-hover"
+              >
+                <span className="mb-4 grid size-10 place-items-center rounded-xl bg-muted text-foreground">
+                  <Icon className="size-4.5" />
+                </span>
+                <h2 className="text-base font-semibold text-foreground">{title}</h2>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{text}</p>
               </div>
             ))}
           </div>
         </section>
 
-        <section className="mx-auto mt-24 grid max-w-6xl gap-8 px-5 lg:grid-cols-[1.1fr_0.9fr]">
-          <div className="glass p-8 md:p-10">
-            <p className="text-sm uppercase tracking-[0.2em] text-moss">Where it helps most</p>
-            <h2 className="mt-4 font-display text-4xl text-white md:text-5xl">A publishing system built for real work.</h2>
-            <p className="mt-4 max-w-xl text-fog">
-              Instead of managing channels separately, teams use FLOWT to capture a source idea, validate facts, shape the message for each platform, and publish with confidence.
-            </p>
-            <ul className="mt-8 space-y-4">
-              {checklist.map((item) => (
-                <li key={item} className="flex items-start gap-3 text-mist">
-                  <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-moss" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+        <section className="border-t border-border/60 bg-site">
+          <div className="mx-auto max-w-(--site-width) px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+            <div className="mb-10 max-w-2xl">
+              <p className="font-mono text-xs tracking-wider text-muted-foreground uppercase">Live integrations</p>
+              <h2 className="mt-3 font-display text-4xl tracking-tight text-foreground sm:text-5xl">
+                Ready end-to-end today
+              </h2>
+              <p className="mt-3 text-muted-foreground">
+                Connect your core channels in minutes with official OAuth and encrypted server-side tokens.
+              </p>
+            </div>
 
-          <div className="glass p-8 md:p-10">
-            <p className="text-sm uppercase tracking-[0.2em] text-sun">How the flow works</p>
-            <div className="mt-6 space-y-5">
-              {["Create or upload the source", "Review facts and tone", "Adapt for each platform", "Schedule, publish, and reply"].map((step, index) => (
-                <div key={step} className="flex items-center gap-4 rounded-2xl border border-white/10 bg-black/10 p-4">
-                  <div className="grid size-9 place-items-center rounded-full bg-moss/15 text-sm font-semibold text-moss">{index + 1}</div>
-                  <span className="text-white">{step}</span>
+            <div className="grid gap-4 md:grid-cols-2">
+              {FOCUS_CHANNELS.map((ch) => (
+                <div
+                  key={ch.id}
+                  className="flex items-start gap-4 rounded-2xl border border-border/70 bg-card p-6 shadow-border"
+                >
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-foreground">
+                    {ch.id === "wordpress" ? <Globe className="size-5" /> : <PlatformIcon platform={ch.id} className="size-5" />}
+                  </span>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-semibold text-foreground">{ch.name}</h3>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                        <CheckCircle2 className="size-3" /> Live
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{ch.detail}</p>
+                  </div>
                 </div>
               ))}
             </div>
-          </div>
-        </section>
 
-        <section className="mx-auto mt-24 max-w-5xl px-5">
-          <div className="glass p-8 md:p-12">
-            <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-              <div>
-                <p className="text-sm uppercase tracking-[0.2em] text-sun">Need more speed?</p>
-                <h2 className="mt-2 font-display text-4xl text-white">Make your content engine feel effortless.</h2>
-              </div>
-              <Button asChild size="lg" className="rounded-full px-7">
-                <Link href="/sign-up" className="inline-flex items-center gap-2">
-                  Try FLOWT <ArrowRight className="size-4" />
-                </Link>
-              </Button>
+            <div className="mt-8 flex items-center gap-3 rounded-2xl border border-border/70 bg-card p-5 text-sm text-muted-foreground shadow-border">
+              <ShieldCheck className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span>
+                All tokens are encrypted with AES-256-GCM at rest. Each publishing destination runs as an isolated job with independent status tracking.
+              </span>
             </div>
           </div>
         </section>
+
+        <CtaBanner />
       </main>
+
+      <Footer />
     </div>
   );
 }

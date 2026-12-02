@@ -1,8 +1,10 @@
+import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { Logo } from "@/components/brand";
-import { Button } from "@/components/ui/button";
+import { Header } from "@/components/marketing/Header";
+import { Footer } from "@/components/marketing/Footer";
+import { CtaBanner } from "@/components/marketing/FaqAndCta";
 import { blogPosts } from "@/data/blog-posts";
 
 export const metadata = { title: "Blog article" };
@@ -20,46 +22,39 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   }
 
   return (
-    <div className="min-h-dvh bg-ink pb-20 text-mist">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-ink/75 backdrop-blur-xl">
-        <nav className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4">
-          <Logo href="/" />
-          <div className="hidden items-center gap-6 text-sm text-fog md:flex">
-            <Link href="/features" className="hover:text-white">Features</Link>
-            <Link href="/blog" className="text-white">Blog</Link>
-            <Link href="/help" className="hover:text-white">Help</Link>
-          </div>
-          <Button asChild size="sm" className="rounded-full px-4">
-            <Link href="/sign-up">Get started</Link>
-          </Button>
-        </nav>
-      </header>
+    <div className="min-h-dvh bg-site text-foreground">
+      <Header />
 
-      <main className="mx-auto max-w-4xl px-5 pt-16">
-        <Link href="/blog" className="inline-flex items-center gap-2 text-sm text-sun hover:underline">
-          <ArrowLeft className="size-4" /> Back to blog
+      <main className="mx-auto max-w-3xl px-4 pt-12 pb-16 sm:px-6 sm:pt-16 lg:px-8">
+        <Link
+          href="/blog"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" /> Back to journal
         </Link>
 
         <article className="mt-8">
-          <p className="text-sm uppercase tracking-[0.25em] text-moss">{post.category}</p>
-          <h1 className="mt-4 font-display text-5xl leading-tight text-white md:text-6xl">{post.title}</h1>
-          <div className="mt-4 flex flex-wrap items-center gap-4 text-sm text-stone">
+          <p className="font-mono text-xs tracking-wider text-muted-foreground uppercase">{post.category}</p>
+          <h1 className="mt-3 font-display text-4xl leading-[1.08] font-[430] tracking-[-0.025em] text-foreground sm:text-5xl">
+            {post.title}
+          </h1>
+          <div className="mt-4 flex flex-wrap items-center gap-3 font-mono text-xs text-muted-foreground">
             <span>{post.author}</span>
-            <span>•</span>
+            <span>&middot;</span>
             <span>{post.publishedAt}</span>
-            <span>•</span>
+            <span>&middot;</span>
             <span>{post.readingTime}</span>
           </div>
 
-          <div className="glass mt-10 p-6 md:p-8">
-            <p className="text-lg text-mist">{post.hero}</p>
+          <div className="mt-8 rounded-2xl border border-border/70 bg-card p-6 shadow-border">
+            <p className="font-display text-xl italic text-foreground">{post.hero}</p>
           </div>
 
           <div className="mt-10 space-y-8">
             {post.sections.map((section) => (
               <section key={section.heading}>
-                <h2 className="font-display text-3xl text-white">{section.heading}</h2>
-                <div className="mt-4 space-y-4 text-lg leading-relaxed text-fog">
+                <h2 className="font-display text-2xl tracking-tight text-foreground sm:text-3xl">{section.heading}</h2>
+                <div className="mt-3 space-y-4 text-[16px] leading-relaxed text-muted-foreground">
                   {section.body.map((paragraph) => (
                     <p key={paragraph}>{paragraph}</p>
                   ))}
@@ -69,6 +64,9 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
           </div>
         </article>
       </main>
+
+      <CtaBanner />
+      <Footer />
     </div>
   );
 }

@@ -1,56 +1,59 @@
+import React from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { Logo } from "@/components/brand";
-import { Button } from "@/components/ui/button";
+import { Header } from "@/components/marketing/Header";
+import { Footer } from "@/components/marketing/Footer";
 import { blogPosts } from "@/data/blog-posts";
 
 export const metadata = { title: "Blog" };
 
 export default function BlogPage() {
   return (
-    <div className="min-h-dvh bg-ink pb-24 text-mist">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-ink/75 backdrop-blur-xl">
-        <nav className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
-          <Logo href="/" />
-          <div className="hidden items-center gap-6 text-sm text-fog md:flex">
-            <Link href="/features" className="hover:text-white">Features</Link>
-            <Link href="/blog" className="text-white">Blog</Link>
-            <Link href="/help" className="hover:text-white">Help</Link>
-          </div>
-          <Button asChild size="sm" className="rounded-full px-4">
-            <Link href="/sign-up">Get started</Link>
-          </Button>
-        </nav>
-      </header>
+    <div className="min-h-dvh bg-site text-foreground">
+      <Header />
 
-      <main className="mx-auto max-w-6xl px-5 pt-20">
+      <main className="mx-auto max-w-(--site-width) px-4 pt-14 pb-24 sm:px-6 sm:pt-20 lg:px-8">
         <div className="mb-12 max-w-3xl">
-          <p className="text-sm uppercase tracking-[0.25em] text-sun">FLOWT journal</p>
-          <h1 className="mt-4 font-display text-5xl text-white md:text-7xl">Ideas for smarter publishing.</h1>
-          <p className="mt-4 text-lg text-fog">
+          <p className="font-mono text-xs tracking-wider text-muted-foreground uppercase">FLOWT journal</p>
+          <h1 className="mt-3 font-display text-[2.5rem] leading-[1.06] font-[430] tracking-[-0.03em] sm:text-6xl">
+            Ideas for smarter publishing.
+          </h1>
+          <p className="mt-4 text-lg text-muted-foreground">
             Notes on content workflows, channel strategy, safe automation, and building trust while publishing at speed.
           </p>
         </div>
 
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {blogPosts.map((post) => (
-            <article key={post.slug} className="glass flex h-full flex-col p-6">
-              <div className="mb-5 flex items-center justify-between text-xs uppercase tracking-[0.18em] text-moss">
+            <article
+              key={post.slug}
+              className="flex h-full flex-col rounded-2xl border border-border/70 bg-card p-6 shadow-border transition-shadow hover:shadow-border-hover"
+            >
+              <div className="mb-4 flex items-center justify-between font-mono text-[11px] tracking-wider text-muted-foreground uppercase">
                 <span>{post.category}</span>
                 <span>{post.readingTime}</span>
               </div>
-              <h2 className="font-display text-3xl leading-tight text-white">{post.title}</h2>
-              <p className="mt-4 text-sm leading-relaxed text-fog">{post.excerpt}</p>
-              <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4 text-sm text-stone">
+              <h2 className="font-display text-2xl leading-snug text-foreground">
+                <Link href={`/blog/${post.slug}`} className="hover:underline underline-offset-4">
+                  {post.title}
+                </Link>
+              </h2>
+              <p className="mt-3 flex-1 text-sm leading-relaxed text-muted-foreground">{post.excerpt}</p>
+              <div className="mt-6 flex items-center justify-between border-t border-border/60 pt-4 text-xs text-muted-foreground">
                 <span>{post.publishedAt}</span>
-                <Link href={`/blog/${post.slug}`} className="inline-flex items-center gap-2 text-moss hover:underline">
-                  Read article <ArrowRight className="size-4" />
+                <Link
+                  href={`/blog/${post.slug}`}
+                  className="inline-flex items-center gap-1.5 font-medium text-foreground hover:underline underline-offset-4"
+                >
+                  Read article <ArrowRight className="size-3.5" />
                 </Link>
               </div>
             </article>
           ))}
         </div>
       </main>
+
+      <Footer />
     </div>
   );
 }
