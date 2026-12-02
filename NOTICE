@@ -1,0 +1,22 @@
+FLOWT
+Copyright (c) 2026 FLOWT
+
+This product includes material derived from the "instagram-agent-skill" project:
+
+  https://github.com/Jakeschincariol/instagram-agent-skill
+  Copyright (c) Jake Schincariol
+  Licensed under the MIT License (see src/data/craft/LICENSE)
+
+Derived material:
+
+  src/data/craft/hooks.json          26 hook formulas (ig-reel/hooks.json)
+  src/data/craft/slop.json           slop lexicon + structural tells (ig-human/slop.json)
+  src/data/craft/rubric.json         12-part profile rubric (ig-profile/rubric.json)
+  src/data/craft/playbooks/*.md      the thirteen SKILL.md playbooks
+  src/server/craft/*.ts              TypeScript ports of caption.py, beats.py,
+                                     hookscore.py, humanize.py, detect.py, swipe.py
+
+The TypeScript ports are reimplementations of the upstream heuristics, generalised
+from Instagram to every platform FLOWT supports. Where the upstream files define
+algorithm behaviour, the port preserves it; where they hardcode Instagram limits,
+the port reads limits from the platform registry instead.
