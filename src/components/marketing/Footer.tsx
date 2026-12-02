@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { Logo } from "@/components/brand";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export function Footer() {
 
@@ -110,6 +111,7 @@ export function Footer() {
           <p className="text-xs text-pretty text-muted-foreground tabular-nums">
             &copy; {new Date().getFullYear()} FLOWT. Built for creators, founders, and teams.
           </p>
+          <ThemeToggle />
         </div>
       </div>
     </footer>

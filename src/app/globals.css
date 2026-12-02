@@ -28,14 +28,14 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* Authenticated app tokens (aligned with clean dark workspace) */
-  --color-ink: #0a0a0a;
-  --color-ink-2: #121212;
+  /* Authenticated app tokens (aligned with smooth slate-charcoal dark workspace) */
+  --color-ink: #111215;
+  --color-ink-2: #181a1f;
   --color-moss: #34d399;
   --color-moss-strong: #10b981;
   --color-sun: #fbbf24;
   --color-dawn: #fb7185;
-  --color-mist: #fafafa;
+  --color-mist: #f4f4f5;
   --color-fog: #a1a1aa;
   --color-stone: #71717a;
 
@@ -88,28 +88,27 @@
   --surface-shadow-hover: 0px 0px 0px 1px #00000014, 0px 1px 2px -1px #00000014, 0px 2px 4px 0px #0000000f;
 }
 
-.dark,
-.app-dark {
-  --site: #0d0d0d;
-  --background: #0a0a0a;
-  --foreground: #fafafa;
-  --card: #171717;
-  --card-foreground: #fafafa;
-  --popover: #171717;
-  --popover-foreground: #fafafa;
-  --primary: #e5e5e5;
-  --primary-foreground: #171717;
-  --secondary: #262626;
-  --secondary-foreground: #fafafa;
-  --muted: #262626;
-  --muted-foreground: #a1a1a1;
-  --accent: #262626;
-  --accent-foreground: #fafafa;
+.dark {
+  --site: #111215;
+  --background: #15171b;
+  --foreground: #f4f4f5;
+  --card: #181a1f;
+  --card-foreground: #f4f4f5;
+  --popover: #1c1e24;
+  --popover-foreground: #f4f4f5;
+  --primary: #f4f4f5;
+  --primary-foreground: #111215;
+  --secondary: #22252c;
+  --secondary-foreground: #f4f4f5;
+  --muted: #22252c;
+  --muted-foreground: #a1a1aa;
+  --accent: #22252c;
+  --accent-foreground: #f4f4f5;
   --destructive: #ff6568;
-  --border: #ffffff1a;
-  --input: #ffffff26;
-  --ring: #737373;
-  --surface-shadow: 0 0 0 1px #ffffff14;
+  --border: #ffffff14;
+  --input: #ffffff1f;
+  --ring: #71717a;
+  --surface-shadow: 0 0 0 1px #ffffff12;
   --surface-shadow-hover: 0 0 0 1px #ffffff21;
 }
 
@@ -118,6 +117,22 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(161, 161, 170, 0.25) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: rgba(161, 161, 170, 0.25);
+    border-radius: 9999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(161, 161, 170, 0.45);
   }
   body {
     background-color: var(--site);
@@ -244,26 +259,49 @@
 }
 
 @layer components {
-  /* Clean flat dark surface panels for authenticated (app) workspace */
+  /* Clean flat surface panels for authenticated (app) workspace */
   .glass {
-    background: #121212;
-    border: 1px solid rgb(255 255 255 / 0.08);
+    background: var(--card);
+    border: 1px solid var(--border);
     border-radius: var(--radius-glass);
   }
   .glass-strong {
-    background: #141414;
-    border: 1px solid rgb(255 255 255 / 0.10);
+    background: var(--popover);
+    border: 1px solid var(--border);
     border-radius: var(--radius-glass);
   }
   .glass-input {
-    background: #0a0a0a;
-    border: 1px solid rgb(255 255 255 / 0.12);
+    background: var(--background);
+    border: 1px solid var(--input);
     border-radius: 0.75rem;
   }
   .glass-input:focus-within,
   .glass-input:focus {
-    border-color: rgb(255 255 255 / 0.35);
-    box-shadow: 0 0 0 3px rgb(255 255 255 / 0.08);
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 25%, transparent);
+  }
+  /* Light-mode legibility bridge for authenticated workspace subpages */
+  html:not(.dark) .app-surface .text-white {
+    color: #0f172a;
+  }
+  html:not(.dark) .app-surface .text-mist {
+    color: #1e293b;
+  }
+  html:not(.dark) .app-surface .text-fog {
+    color: #475569;
+  }
+  html:not(.dark) .app-surface .text-stone {
+    color: #64748b;
+  }
+  html:not(.dark) .app-surface .bg-black\/20,
+  html:not(.dark) .app-surface .bg-white\/\[0\.04\],
+  html:not(.dark) .app-surface .bg-white\/\[0\.05\] {
+    background-color: rgba(15, 23, 42, 0.04);
+  }
+  html:not(.dark) .app-surface .border-white\/\[0\.08\],
+  html:not(.dark) .app-surface .border-white\/10,
+  html:not(.dark) .app-surface .border-white\/15 {
+    border-color: rgba(15, 23, 42, 0.1);
   }
   .text-gradient {
     background: linear-gradient(100deg, #ffffff 0%, var(--color-sun) 45%, var(--color-moss) 100%);
