@@ -20,7 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   tickFromTraffic();
   const [memberships, channels, setup] = await Promise.all([listMemberships(ctx.user.id), connectedPlatforms(ctx.workspace.id), setupProgress(ctx.user.id, ctx.workspace.id)]);
   return (
-    <div className="relative min-h-dvh">
+    <div className="app-dark relative min-h-dvh bg-ink text-mist">
       <div className="fixed inset-0 -z-10">
         <Image src="/images/app-forest.webp" alt="" fill priority sizes="100vw" className="object-cover opacity-[0.38] blur-[2px] saturate-[0.9]" />
         <div className="absolute inset-0 bg-linear-to-br from-ink/80 via-ink/70 to-ink/95" />

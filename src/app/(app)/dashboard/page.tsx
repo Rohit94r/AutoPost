@@ -1,17 +1,16 @@
-import { AlertTriangle, CalendarClock, CheckCircle2, FileScan, Link2, PenSquare, Rocket, Sparkles, XCircle } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, FileScan, Link2, PenSquare, Rocket, XCircle } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { CardTitle, EmptyState, GlassCard, PageHeader, Stat } from "@/components/ui/misc";
-import { PlatformBadge, StatusBadge } from "@/components/ui/platform";
+import { PlatformBadge, PlatformIcon, StatusBadge } from "@/components/ui/platform";
+import { COMING_SOON_PLATFORMS, FOCUS_PLATFORMS, PLATFORM_META } from "@/lib/platforms";
 import { formatInZone } from "@/lib/time";
-import { formatBytes, timeAgo } from "@/lib/utils";
+import { timeAgo } from "@/lib/utils";
+import { isAdmin } from "@/server/admin/service";
 import { requirePageContext } from "@/server/auth/session";
 import { channelSummaries, dashboardData } from "@/server/dashboard/service";
-import { COMING_SOON_PLATFORMS, FOCUS_PLATFORMS, PLATFORM_META } from "@/lib/platforms";
-import { PlatformIcon } from "@/components/ui/platform";
 import { integrationStatus } from "@/server/env";
 import { setupProgress } from "@/server/setup/service";
-import { isAdmin } from "@/server/admin/service";
 
 export const metadata = { title: "Dashboard" };
 
@@ -42,10 +41,12 @@ const NEXT_STEP: Record<string, string> = {
 
 export default async function DashboardPage() {
   const ctx = await requirePageContext();
-  const [d, channels, setup] = await Promise.all([dashboardData(ctx.workspace.id), channelSummaries(ctx.workspace.id), setupProgress(ctx.user.id, ctx.workspace.id)]);
+  const [d, channels, setup] = await Promise.all([
+    dashboardData(ctx.workspace.id),
+    channelSummaries(ctx.workspace.id),
+    setupProgress(ctx.user.id, ctx.workspace.id),
+  ]);
   const nextStep = setup.steps.find((s) => !s.done && !s.skipped);
-  const totalOpen = channels.reduce((s, ch) => s + ch.openComments, 0);
-  const totalFollowers = channels.reduce((s, ch) => s + (ch.followers ?? 0), 0);
   const ai = d.usage.items.find((i) => i.key === "ai")!;
   const integrations = integrationStatus();
   const hour = Number(formatInZone(new Date(), ctx.workspace.timezone, "H"));
@@ -56,7 +57,7 @@ export default async function DashboardPage() {
       <PageHeader
         eyebrow={ctx.workspace.name}
         title={`${greeting}, ${ctx.user.name.split(" ")[0]}`}
-        description="Here's what's happening across your channels."
+        description="Your daily publishing overview across LinkedIn, X, Instagram, and your website."
         actions={
           <>
             <Button asChild variant="glass">
@@ -66,7 +67,7 @@ export default async function DashboardPage() {
             </Button>
             <Button asChild>
               <Link href="/compose">
-                <PenSquare /> Quick create
+                <PenSquare /> Create post
               </Link>
             </Button>
           </>
@@ -75,7 +76,7 @@ export default async function DashboardPage() {
 
       {!setup.hidden && nextStep && (
         <GlassCard className="mb-4 flex flex-wrap items-center gap-4">
-          <span className="grid size-11 place-items-center rounded-2xl bg-sun/15 text-sun">
+          <span className="grid size-10 place-items-center rounded-xl bg-sun/15 text-sun">
             <Rocket className="size-5" />
           </span>
           <div className="min-w-48 flex-1">
@@ -97,19 +98,51 @@ export default async function DashboardPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Connected" value={d.accounts.filter((a) => a.status === "connected").length} hint={`${d.accounts.length} account${d.accounts.length === 1 ? "" : "s"} total`} icon={<Link2 />} />
-        <Stat label="Scheduled" value={d.stats.scheduled} hint={d.stats.processing ? `${d.stats.processing} publishing now` : "Waiting to go out"} icon={<CalendarClock />} />
+        <Stat
+          label="Connected"
+          value={d.accounts.filter((a) => a.status === "connected").length}
+          hint={`${d.accounts.length} account${d.accounts.length === 1 ? "" : "s"} total`}
+          icon={<Link2 />}
+        />
+        <Stat
+          label="Scheduled"
+          value={d.stats.scheduled}
+          hint={d.stats.processing ? `${d.stats.processing} publishing now` : "Waiting to go out"}
+          icon={<CalendarClock />}
+        />
         <Stat label="Published" value={d.stats.published} hint="Confirmed by platforms" icon={<CheckCircle2 />} tone="good" />
-        <Stat label="Failed" value={d.stats.failed} hint={d.stats.failed ? "Needs attention" : "All clear"} icon={<XCircle />} tone={d.stats.failed ? "bad" : "default"} />
+        <Stat
+          label="Failed"
+          value={d.stats.failed}
+          hint={d.stats.failed ? "Needs attention" : "All clear"}
+          icon={<XCircle />}
+          tone={d.stats.failed ? "bad" : "default"}
+        />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <GlassCard className="lg:col-span-2">
-          <CardTitle icon={<CalendarClock />} description={`Times shown in ${ctx.workspace.timezone}`} action={<Link href="/calendar" className="text-sm text-moss hover:underline">Calendar →</Link>}>
-            Upcoming
+          <CardTitle
+            icon={<CalendarClock />}
+            description={`Times in ${ctx.workspace.timezone}`}
+            action={
+              <Link href="/calendar" className="text-sm text-moss hover:underline">
+                Calendar &rarr;
+              </Link>
+            }
+          >
+            Upcoming queue
           </CardTitle>
           {d.upcoming.length === 0 ? (
-            <EmptyState title="Nothing scheduled" description="Schedule a post and it will show up here." action={<Button asChild size="sm"><Link href="/compose">Schedule a post</Link></Button>} />
+            <EmptyState
+              title="Nothing scheduled"
+              description="Schedule a post and it will show up here."
+              action={
+                <Button asChild size="sm">
+                  <Link href="/compose">Schedule a post</Link>
+                </Button>
+              }
+            />
           ) : (
             <ul className="divide-y divide-white/6">
               {d.upcoming.map((u) => (
@@ -133,34 +166,21 @@ export default async function DashboardPage() {
 
         <div className="space-y-4">
           <GlassCard>
-            <CardTitle icon={<Sparkles />}>AI usage this month</CardTitle>
-            <Meter used={ai.used} limit={ai.limit} />
-            <p className="mt-2 text-sm text-fog">
-              {Math.max(0, ai.limit - ai.used).toLocaleString()} of {ai.limit.toLocaleString()} requests left on the <span className="capitalize">{d.usage.plan}</span> plan.
-            </p>
-            <div className="mt-4 space-y-2 text-xs text-stone">
-              {d.usage.items
-                .filter((i) => i.key !== "ai")
-                .map((i) => (
-                  <div key={i.key} className="flex justify-between">
-                    <span>{i.label}</span>
-                    <span className="text-fog">
-                      {i.unit === "bytes" ? formatBytes(i.used) : i.used} / {i.unit === "bytes" ? formatBytes(i.limit) : i.limit}
-                    </span>
-                  </div>
-                ))}
-            </div>
-          </GlassCard>
-
-          <GlassCard>
-            <CardTitle icon={<Link2 />} action={<Link href="/accounts" className="text-sm text-moss hover:underline">Manage →</Link>}>
-              Accounts
+            <CardTitle
+              icon={<Link2 />}
+              action={
+                <Link href="/accounts" className="text-sm text-moss hover:underline">
+                  Manage &rarr;
+                </Link>
+              }
+            >
+              Connected accounts
             </CardTitle>
             {d.accounts.length === 0 ? (
               <p className="text-sm text-fog">
                 No accounts yet.{" "}
                 <Link href="/accounts" className="text-moss hover:underline">
-                  Connect one
+                  Connect LinkedIn, X, Instagram or Website
                 </Link>
                 .
               </p>
@@ -170,91 +190,137 @@ export default async function DashboardPage() {
                   <li key={a.id} className="flex items-center gap-2.5">
                     <PlatformBadge platform={a.platform} size="sm" />
                     <span className="min-w-0 flex-1 truncate text-sm text-mist">{a.displayName}</span>
-                    {a.status !== "connected" ? <AlertTriangle className="size-4 text-sun" aria-label={a.status} /> : <span className="size-2 rounded-full bg-moss" aria-label="connected" />}
+                    {a.status !== "connected" ? (
+                      <AlertTriangle className="size-4 text-sun" aria-label={a.status} />
+                    ) : (
+                      <span className="size-2 rounded-full bg-moss" aria-label="connected" />
+                    )}
                   </li>
                 ))}
               </ul>
             )}
           </GlassCard>
+
+          <GlassCard>
+            <CardTitle
+              action={
+                <Link href="/settings/usage" className="text-xs text-stone hover:text-mist">
+                  Details
+                </Link>
+              }
+            >
+              Monthly usage
+            </CardTitle>
+            <Meter used={ai.used} limit={ai.limit} />
+            <p className="mt-2 text-xs text-fog">
+              {Math.max(0, ai.limit - ai.used).toLocaleString()} of {ai.limit.toLocaleString()} AI requests left ({d.usage.plan})
+            </p>
+          </GlassCard>
         </div>
       </div>
 
-      <GlassCard className="mt-4">
-        <CardTitle
-          description={channels.length ? `${Intl.NumberFormat("en", { notation: "compact" }).format(totalFollowers)} followers across ${channels.length} platform${channels.length === 1 ? "" : "s"} · ${totalOpen} comment${totalOpen === 1 ? "" : "s"} waiting` : "Connect platforms to see them here."}
-          action={totalOpen > 0 ? <Link href="/inbox" className="text-sm text-moss hover:underline">Open inbox →</Link> : undefined}
-        >
-          Your channels
-        </CardTitle>
-        {channels.length === 0 ? (
-          <EmptyState title="No channels yet" description="Connect X, LinkedIn, Instagram or your blog website to see them here." action={<Button asChild size="sm"><Link href="/accounts">Connect accounts</Link></Button>} />
-        ) : (
+      {channels.length > 0 && (
+        <GlassCard className="mt-4">
+          <CardTitle
+            action={
+              <Link href="/inbox" className="text-sm text-moss hover:underline">
+                Open inbox &rarr;
+              </Link>
+            }
+          >
+            Active channels
+          </CardTitle>
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {channels.map((ch) => (
               <li key={ch.platform}>
-                <Link href={`/channels/${ch.platform}`} className="group flex h-full flex-col rounded-2xl border border-white/8 bg-black/20 p-4 transition hover:-translate-y-0.5 hover:border-white/20">
+                <Link
+                  href={`/channels/${ch.platform}`}
+                  className="group flex items-center justify-between rounded-2xl border border-white/8 bg-black/20 p-3.5 transition hover:border-white/20"
+                >
                   <span className="flex items-center gap-2.5">
-                    <span className="grid size-9 place-items-center rounded-xl text-white" style={{ backgroundColor: `${PLATFORM_META[ch.platform].color}33` }}>
-                      <PlatformIcon platform={ch.platform} />
-                    </span>
-                    <span className="font-medium text-white">{PLATFORM_META[ch.platform].label}</span>
-                    {ch.openComments > 0 && <span className="ml-auto rounded-full bg-dawn/90 px-2 text-[11px] font-semibold text-ink">{ch.openComments}</span>}
-                  </span>
-                  <span className="mt-3 grid grid-cols-2 gap-2 text-xs text-stone">
-                    <span>
-                      <span className="block font-display text-2xl text-white">{ch.followers === null ? "—" : Intl.NumberFormat("en", { notation: "compact" }).format(ch.followers)}</span>followers
+                    <span
+                      className="grid size-8 place-items-center rounded-xl text-white"
+                      style={{ backgroundColor: `${PLATFORM_META[ch.platform].color}33` }}
+                    >
+                      <PlatformIcon platform={ch.platform} className="size-4" />
                     </span>
                     <span>
-                      <span className="block font-display text-2xl text-white">{ch.posts30d}</span>posts · 30d
+                      <span className="block text-sm font-medium text-white">{PLATFORM_META[ch.platform].label}</span>
+                      <span className="block text-xs text-stone">{ch.posts30d} posts &middot; 30d</span>
                     </span>
                   </span>
+                  {ch.openComments > 0 && (
+                    <span className="rounded-full bg-dawn/90 px-2 py-0.5 text-[11px] font-semibold text-ink">
+                      {ch.openComments}
+                    </span>
+                  )}
                 </Link>
               </li>
             ))}
           </ul>
-        )}
-      </GlassCard>
+        </GlassCard>
+      )}
 
-      <GlassCard className="mt-4">
-        <CardTitle description="X, LinkedIn, Instagram and your blog website are live. These networks are next on the roadmap.">Platforms</CardTitle>
-        <div className="flex flex-wrap gap-2">
-          {FOCUS_PLATFORMS.map((p) => (
-            <Link key={p} href="/accounts" className="flex items-center gap-2 rounded-xl border border-moss/30 bg-moss/8 px-3 py-2 text-sm text-white transition hover:border-moss/60">
-              <PlatformIcon platform={p} />
-              {PLATFORM_META[p].label}
-              <span className="rounded-full bg-moss/20 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-moss">Live</span>
-            </Link>
-          ))}
-        </div>
-        <p className="mb-2 mt-5 text-xs font-medium uppercase tracking-[0.18em] text-stone">Coming soon</p>
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-          {COMING_SOON_PLATFORMS.map((p) => (
-            <li key={p} className="flex items-center gap-2 rounded-xl border border-white/6 bg-black/20 px-3 py-2 text-sm text-stone" title={`${PLATFORM_META[p].label} is coming soon`}>
-              <PlatformIcon platform={p} className="size-4 opacity-60" />
-              <span className="min-w-0 flex-1 truncate">{PLATFORM_META[p].label}</span>
-              <span className="rounded-full bg-white/8 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide">Soon</span>
-            </li>
-          ))}
-        </ul>
-      </GlassCard>
-
-      <GlassCard className="mt-4">
-        <CardTitle>Recent activity</CardTitle>
-        {d.recent.length === 0 ? (
-          <p className="text-sm text-fog">Activity from your team will appear here.</p>
-        ) : (
-          <ul className="grid gap-x-8 gap-y-2.5 md:grid-cols-2">
-            {d.recent.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-3 text-sm">
-                <span className="text-mist">
-                  <span className="text-white">{r.actor ?? "System"}</span> {ACTION_LABEL[r.action] ?? r.action.replace(/[._]/g, " ")}
-                </span>
-                <span className="shrink-0 text-xs text-stone">{timeAgo(r.createdAt)}</span>
-              </li>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <GlassCard>
+          <CardTitle description="LinkedIn, X, Instagram, and your Website are live. Additional networks are coming soon.">
+            Platforms
+          </CardTitle>
+          <div className="flex flex-wrap gap-2">
+            {FOCUS_PLATFORMS.map((p) => (
+              <Link
+                key={p}
+                href="/accounts"
+                className="inline-flex items-center gap-2 rounded-xl border border-moss/30 bg-moss/8 px-3 py-1.5 text-xs font-medium text-white transition hover:border-moss/60"
+              >
+                <PlatformIcon platform={p} className="size-3.5" />
+                {PLATFORM_META[p].label}
+                <span className="rounded-full bg-moss/20 px-1.5 py-0.5 text-[10px] uppercase text-moss">Live</span>
+              </Link>
             ))}
-          </ul>
-        )}
-      </GlassCard>
+          </div>
+          <p className="mt-4 mb-2 text-[11px] font-medium uppercase tracking-[0.16em] text-stone">Coming soon</p>
+          <div className="flex flex-wrap gap-1.5">
+            {COMING_SOON_PLATFORMS.map((p) => (
+              <span
+                key={p}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/6 bg-black/20 px-2.5 py-1 text-xs text-stone"
+                title={`${PLATFORM_META[p].label} is coming soon`}
+              >
+                <PlatformIcon platform={p} className="size-3 opacity-60" />
+                {PLATFORM_META[p].label}
+              </span>
+            ))}
+          </div>
+        </GlassCard>
+
+        <GlassCard>
+          <CardTitle
+            action={
+              <Link href="/history" className="text-sm text-moss hover:underline">
+                History &rarr;
+              </Link>
+            }
+          >
+            Recent activity
+          </CardTitle>
+          {d.recent.length === 0 ? (
+            <p className="text-sm text-fog">Activity from your workspace will appear here.</p>
+          ) : (
+            <ul className="space-y-2.5">
+              {d.recent.slice(0, 6).map((r) => (
+                <li key={r.id} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="truncate text-mist">
+                    <span className="text-white">{r.actor ?? "System"}</span>{" "}
+                    {ACTION_LABEL[r.action] ?? r.action.replace(/[._]/g, " ")}
+                  </span>
+                  <span className="shrink-0 text-xs text-stone">{timeAgo(r.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </GlassCard>
+      </div>
     </>
   );
 }
@@ -262,8 +328,18 @@ export default async function DashboardPage() {
 function Meter({ used, limit }: { used: number; limit: number }) {
   const p = Math.min(100, Math.round((used / Math.max(1, limit)) * 100));
   return (
-    <div className="h-2.5 overflow-hidden rounded-full bg-white/10" role="meter" aria-valuenow={used} aria-valuemin={0} aria-valuemax={limit} aria-label="AI usage">
-      <div className={`h-full rounded-full ${p > 90 ? "bg-dawn" : p > 70 ? "bg-sun" : "bg-linear-to-r from-moss to-moss-strong"}`} style={{ width: `${p}%` }} />
+    <div
+      className="h-2 overflow-hidden rounded-full bg-white/10"
+      role="meter"
+      aria-valuenow={used}
+      aria-valuemin={0}
+      aria-valuemax={limit}
+      aria-label="AI usage"
+    >
+      <div
+        className={`h-full rounded-full ${p > 90 ? "bg-dawn" : p > 70 ? "bg-sun" : "bg-linear-to-r from-moss to-moss-strong"}`}
+        style={{ width: `${p}%` }}
+      />
     </div>
   );
 }
