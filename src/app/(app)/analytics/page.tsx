@@ -5,7 +5,7 @@ import { CardTitle, GlassCard, PageHeader, Stat } from "@/components/ui/misc";
 import { PlatformBadge } from "@/components/ui/platform";
 import { PLATFORM_META } from "@/lib/platforms";
 import { cn, pct, timeAgo } from "@/lib/utils";
-import { platformMetrics, publishingSummary } from "@/server/analytics/service";
+import { platformMetrics, postMortem, publishingSummary } from "@/server/analytics/service";
 import { requirePageContext } from "@/server/auth/session";
 
 export const metadata = { title: "Analytics" };
@@ -25,6 +25,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const to = new Date();
   const from = new Date(to.getTime() - days * 86400_000);
   const [pub, allPlatforms] = await Promise.all([publishingSummary(ctx.workspace.id, from, to), platformMetrics(ctx.workspace.id, from, to)]);
+  const mortem = await postMortem(ctx.workspace.id, from, to);
   // Only show platforms with activity in this range.
   const platforms = allPlatforms.filter((p) => {
     const b = pub.byPlatform.find((x) => x.platform === p.platform);
@@ -130,6 +131,88 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           );
         })}
       </div>
+      <GlassCard className="mt-4">
+        <CardTitle
+          icon={<BarChart3 />}
+          description="Every post with data in this range. Rate is interactions ÷ reach, or ÷ views when reach is not reported."
+        >
+          Post-mortem
+        </CardTitle>
+        {mortem.tracked === 0 ? (
+          <p className="text-sm text-fog">No post metrics yet in this range. Metrics are collected for posts from the last 30 days, every 12 hours.</p>
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-3">
+              <Stat label="Posts with data" value={mortem.tracked} hint="Of all published in range" />
+              <Stat label="Interactions" value={mortem.totals.interactions.toLocaleString()} hint="Likes + comments + shares + saves" />
+              <Stat label="Avg rate" value={mortem.totals.avgRate == null ? "—" : `${mortem.totals.avgRate.toFixed(2)}%`} hint="Interactions ÷ impressions" />
+            </div>
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <div>
+                <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-stone">Best posts</h3>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-[11px] uppercase tracking-wide text-stone">
+                      <th className="pb-1">Post</th>
+                      <th className="pb-1 text-right">Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {mortem.top.map((p) => (
+                      <tr key={p.id} className="border-t border-white/6">
+                        <td className="max-w-64 py-1.5 pr-2">
+                          <span className="block truncate text-white">{p.title ?? p.text?.slice(0, 60) ?? "Imported post"}</span>
+                          <span className="text-[11px] text-stone">
+                            {PLATFORM_META[p.platform].label} · {p.format}
+                            {p.hookVerdict ? ` · hook ${p.hookVerdict.toLowerCase()}` : ""}
+                          </span>
+                        </td>
+                        <td className="py-1.5 text-right tabular-nums text-white">{p.engagementRate == null ? "—" : `${p.engagementRate.toFixed(2)}%`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="space-y-3 text-sm">
+                <div>
+                  <h3 className="mb-1 text-xs font-medium uppercase tracking-wider text-stone">By format</h3>
+                  <ul className="space-y-1">
+                    {mortem.byFormat.map((f) => (
+                      <li key={f.key} className="flex items-center justify-between gap-2">
+                        <span className="capitalize text-fog">{f.key} <span className="text-stone">· {f.count}</span></span>
+                        <span className="tabular-nums text-white">{f.rate.toFixed(2)}%</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <h3 className="mb-1 text-xs font-medium uppercase tracking-wider text-stone">By day (UTC)</h3>
+                  <ul className="space-y-1">
+                    {mortem.byWeekday.map((d) => (
+                      <li key={d.key} className="flex items-center justify-between gap-2">
+                        <span className="text-fog">{d.key} <span className="text-stone">· {d.count}</span></span>
+                        <span className="tabular-nums text-white">{d.rate.toFixed(2)}%</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <h3 className="mb-1 text-xs font-medium uppercase tracking-wider text-stone">Hook score vs rate</h3>
+                  <ul className="space-y-1">
+                    {mortem.hookBuckets.map((h) => (
+                      <li key={h.key} className="flex items-center justify-between gap-2">
+                        <span className="capitalize text-fog">{h.key} <span className="text-stone">· {h.count}</span></span>
+                        <span className="tabular-nums text-white">{h.rate.toFixed(2)}%</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-1 text-[11px] text-stone">Correlation, not proof. The hook scorer is a checklist, not a view predictor.</p>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+      </GlassCard>
     </>
   );
 }

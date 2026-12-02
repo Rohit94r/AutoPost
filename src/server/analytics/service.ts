@@ -3,7 +3,7 @@ import { and, asc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { engagementRate, successRate, sumMetric, type PostMetricRow } from "@/lib/analytics";
 import { PLATFORMS, type Platform } from "@/lib/platforms";
 import { db } from "@/server/db";
-import { postAnalytics, publishedPosts, publishingJobs, socialAccounts } from "@/server/db/schema";
+import { contentItems, postAnalytics, publishedPosts, publishingJobs, socialAccounts } from "@/server/db/schema";
 import { logger } from "@/server/logger";
 import { getAccessToken } from "@/server/oauth/service";
 import { getAdapter } from "@/server/platforms/registry";
@@ -133,4 +133,149 @@ export async function collectAccountStats(limit = 50) {
     await db.update(socialAccounts).set({ metadata: sql`${socialAccounts.metadata} || ${JSON.stringify(patch)}::jsonb` }).where(eq(socialAccounts.id, account.id));
   }
   return updated;
+}
+
+/* ───────────────────────── Post-mortem (/ig-audit) ───────────────────────── */
+
+export interface PostMortemRow {
+  id: string;
+  platform: Platform;
+  publishedAt: string;
+  title: string | null;
+  format: string;
+  url: string | null;
+  text: string | null;
+  views: number | null;
+  reach: number | null;
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  saves: number | null;
+  interactions: number;
+  engagementRate: number | null;
+  hookScore: number | null;
+  hookVerdict: string | null;
+}
+
+/**
+ * What actually happened, post by post: latest metric per post, engagement rate against
+ * impressions, and the hook score the draft shipped with. Imports and posts published elsewhere
+ * are included (they have no craft snapshot, so they show as "untracked").
+ */
+export async function postMortem(workspaceId: string, from: Date, to: Date) {
+  const result = await db.execute<{
+    id: string;
+    platform: Platform;
+    published_at: string | Date;
+    title: string | null;
+    format: string | null;
+    url: string | null;
+    text: string | null;
+    craft: { hook?: { score?: number; verdict?: string } | null } | null;
+    views: string | number | null;
+    reach: string | number | null;
+    likes: string | number | null;
+    comments: string | number | null;
+    shares: string | number | null;
+    saves: string | number | null;
+  }>(sql`
+    with latest as (
+      select distinct on (pa.published_post_id, pa.metric)
+        pa.published_post_id, pa.metric, pa.value
+      from ${postAnalytics} pa
+      join ${publishedPosts} pp on pp.id = pa.published_post_id
+      where pa.workspace_id = ${workspaceId}
+        and pp.published_at >= ${from.toISOString()}::timestamptz
+        and pp.published_at < ${to.toISOString()}::timestamptz
+      order by pa.published_post_id, pa.metric, pa.collected_at desc
+    )
+    select
+      pp.id, pp.platform, pp.published_at, pp.url, pp.text,
+      ci.title, ci.format, ci.craft,
+      max(l.value) filter (where l.metric = 'views') as views,
+      max(l.value) filter (where l.metric = 'reach') as reach,
+      max(l.value) filter (where l.metric = 'likes') as likes,
+      max(l.value) filter (where l.metric = 'comments') as comments,
+      max(l.value) filter (where l.metric = 'shares') as shares,
+      max(l.value) filter (where l.metric = 'saves') as saves
+    from ${publishedPosts} pp
+    left join ${contentItems} ci on ci.id = pp.content_id
+    left join latest l on l.published_post_id = pp.id
+    where pp.workspace_id = ${workspaceId}
+      and pp.published_at >= ${from.toISOString()}::timestamptz
+      and pp.published_at < ${to.toISOString()}::timestamptz
+    group by pp.id, pp.platform, pp.published_at, pp.url, pp.text, ci.title, ci.format, ci.craft
+    order by pp.published_at desc
+    limit 500
+  `);
+
+  const rows = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as Parameters<typeof Number>[0] extends never ? never : {
+    id: string; platform: Platform; published_at: string | Date; title: string | null; format: string | null; url: string | null; text: string | null;
+    craft: { hook?: { score?: number; verdict?: string } | null } | null;
+    views: string | number | null; reach: string | number | null; likes: string | number | null; comments: string | number | null; shares: string | number | null; saves: string | number | null;
+  }[];
+
+  const num = (v: string | number | null) => (v === null ? null : Number(v));
+  const posts: PostMortemRow[] = rows.map((r) => {
+    const views = num(r.views);
+    const reach = num(r.reach);
+    const likes = num(r.likes);
+    const comments = num(r.comments);
+    const shares = num(r.shares);
+    const saves = num(r.saves);
+    const interactions = (likes ?? 0) + (comments ?? 0) + (shares ?? 0) + (saves ?? 0);
+    const impressions = reach ?? views;
+    return {
+      id: r.id,
+      platform: r.platform,
+      publishedAt: new Date(r.published_at).toISOString(),
+      title: r.title,
+      format: r.format ?? (r.title === null ? "imported" : "post"),
+      url: r.url,
+      text: r.text,
+      views,
+      reach,
+      likes,
+      comments,
+      shares,
+      saves,
+      interactions,
+      engagementRate: impressions && impressions > 0 ? (interactions / impressions) * 100 : null,
+      hookScore: r.craft?.hook?.score ?? null,
+      hookVerdict: r.craft?.hook?.verdict ?? null,
+    };
+  });
+
+  const withRate = posts.filter((p) => p.engagementRate != null);
+  const avg = (list: PostMortemRow[]) => (list.length ? list.reduce((s, p) => s + (p.engagementRate ?? 0), 0) / list.length : null);
+
+  const groupBy = <K extends string>(key: (p: PostMortemRow) => K) => {
+    const map = new Map<K, PostMortemRow[]>();
+    for (const p of withRate) map.set(key(p), [...(map.get(key(p)) ?? []), p]);
+    return [...map.entries()]
+      .map(([k, list]) => ({ key: k, count: list.length, rate: avg(list) ?? 0 }))
+      .sort((a, b) => b.rate - a.rate);
+  };
+
+  const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const byWeekday = groupBy((p) => weekday[new Date(p.publishedAt).getDay()] ?? "—");
+  const byHour = groupBy((p) => String(new Date(p.publishedAt).getHours()).padStart(2, "0"));
+  const byFormat = groupBy((p) => p.format);
+  const hookBuckets = groupBy((p) => (p.hookScore == null ? "untracked" : p.hookScore >= 70 ? "strong" : p.hookScore >= 45 ? "ok" : "weak"));
+
+  return {
+    posts,
+    tracked: posts.filter((p) => p.views != null || p.reach != null).length,
+    totals: {
+      published: posts.length,
+      interactions: posts.reduce((s, p) => s + p.interactions, 0),
+      avgRate: avg(withRate),
+    },
+    byFormat,
+    byWeekday,
+    bestHour: byHour[0] ?? null,
+    worstHour: byHour.at(-1) ?? null,
+    hookBuckets,
+    top: [...withRate].sort((a, b) => (b.engagementRate ?? 0) - (a.engagementRate ?? 0)).slice(0, 5),
+  };
 }
