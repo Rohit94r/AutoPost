@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, Select, TagInput, Textarea } from "@/components/ui/field";
 import { CardTitle, GlassCard, Notice, Spinner } from "@/components/ui/misc";
 import { Dialog, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlay";
+import { ColorPlatformTile } from "@/components/marketing/ColorPlatformTile";
 import { PlatformBadge, PlatformIcon, StatusBadge } from "@/components/ui/platform";
 import { api, ApiError, errorMessage } from "@/lib/api-client";
 import { uploadFile } from "@/lib/upload";
@@ -413,8 +414,13 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
         </GlassCard>
 
         <GlassCard>
-          <CardTitle description="Brand defaults apply where you leave Auto.">Writing controls</CardTitle>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <details className="group">
+            <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium text-white marker:hidden">
+              <span>Writing style, link &amp; campaign options</span>
+              <span className="text-xs text-stone group-open:hidden">Optional &rsaquo;</span>
+              <span className="hidden text-xs text-stone group-open:inline">Hide</span>
+            </summary>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <Field label="Brand voice" htmlFor="brand">
               <Select id="brand" value={brandId} onChange={(e) => setBrandId(e.target.value)}>
                 {brands.map((b) => (
@@ -481,7 +487,8 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
             <Field label="Tags" htmlFor="tags">
               <TagInput id="tags" value={tags} onChange={setTags} placeholder="Add a tag and press Enter" max={20} />
             </Field>
-          </div>
+            </div>
+          </details>
         </GlassCard>
 
         <GlassCard>
@@ -523,9 +530,9 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
                   type="button"
                   onClick={() => togglePlatform(p)}
                   aria-pressed={on}
-                  className={cn("flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition", on ? "border-moss/50 bg-moss/10 text-white" : "border-white/15 text-fog hover:border-white/30")}
+                  className={cn("flex items-center gap-2 rounded-xl border px-3 py-2 text-sm transition", on ? "border-white/30 bg-white/[0.08] text-white" : "border-white/10 text-fog hover:border-white/25")}
                 >
-                  <PlatformIcon platform={p} /> {PLATFORM_META[p].label} {on && <Check className="size-3.5 text-moss" />}
+                  <ColorPlatformTile platform={p} className="size-5 rounded-md" /> {PLATFORM_META[p].label} {on && <Check className="size-3.5 text-emerald-400" />}
                 </button>
               );
             })}
