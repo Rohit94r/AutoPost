@@ -5,6 +5,7 @@ import { PublishedChart } from "@/components/analytics/published-chart";
 import { Inbox } from "@/components/inbox/inbox";
 import { Button } from "@/components/ui/button";
 import { CardTitle, EmptyState, GlassCard, PageHeader, Stat } from "@/components/ui/misc";
+import { ColorPlatformTile } from "@/components/marketing/ColorPlatformTile";
 import { PlatformIcon, StatusBadge } from "@/components/ui/platform";
 import { isPlatform, PLATFORM_META } from "@/lib/platforms";
 import { pct, timeAgo } from "@/lib/utils";
@@ -48,9 +49,7 @@ export default async function AppPage({ params, searchParams }: { params: Promis
         eyebrow="App"
         title={
           <span className="inline-flex items-center gap-3">
-            <span className="grid size-12 place-items-center rounded-2xl text-white" style={{ backgroundColor: `${meta.color}33`, boxShadow: `inset 0 0 0 1px ${meta.color}66` }}>
-              <PlatformIcon platform={platform} className="size-6" />
-            </span>
+            <ColorPlatformTile platform={platform} className="size-10 rounded-xl" />
             {meta.label}
           </span>
         }

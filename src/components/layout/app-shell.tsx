@@ -26,7 +26,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { DropdownMenu as DM, Popover } from "radix-ui";
 import { useEffect, useState } from "react";
-import { LogoMark } from "@/components/brand";
+import { Logo } from "@/components/brand";
+import { ColorPlatformTile } from "@/components/marketing/ColorPlatformTile";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { PlatformIcon } from "@/components/ui/platform";
 import { PLATFORM_META, type Platform } from "@/lib/platforms";
 import { Button } from "@/components/ui/button";
@@ -142,7 +144,7 @@ export function AppShell({ user, workspace, memberships, isAdmin, channels, setu
                             aria-current={active ? "page" : undefined}
                             className={cn("group flex items-center gap-3 rounded-xl px-3 py-1.5 text-sm transition", active ? "bg-white/12 text-white" : "text-fog hover:bg-white/6 hover:text-white")}
                           >
-                            <PlatformIcon platform={ch.platform} className={cn("size-4", active ? "text-moss" : "text-stone group-hover:text-mist")} />
+                            <ColorPlatformTile platform={ch.platform} className="size-5 rounded-md" />
                             <span className="flex-1 truncate">{PLATFORM_META[ch.platform].label}</span>
                             {ch.open > 0 && <span className="rounded-full bg-dawn/90 px-1.5 text-[10px] font-semibold text-ink">{ch.open}</span>}
                           </Link>
@@ -171,18 +173,15 @@ export function AppShell({ user, workspace, memberships, isAdmin, channels, setu
 
   return (
     <div className="flex min-h-dvh">
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-white/[0.08] bg-[#0a0a0a] lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-border bg-card/60 lg:flex">
         <div className="flex h-14 items-center px-5">
-          <Link href="/dashboard" className="flex items-center gap-2 text-white">
-            <LogoMark className="size-5" />
-            <span className="text-[16px] font-semibold tracking-tight">FLOWT</span>
-          </Link>
+          <Logo href="/dashboard" animated={false} />
         </div>
         <div className="px-3 pb-3">
           <WorkspaceSwitcher workspace={workspace} memberships={memberships} />
         </div>
         {nav}
-        <div className="border-t border-white/[0.08] p-3">
+        <div className="border-t border-border p-3">
           <Button asChild className="w-full">
             <Link href="/compose">
               <PenSquare /> New post
@@ -194,13 +193,10 @@ export function AppShell({ user, workspace, memberships, isAdmin, channels, setu
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button className="absolute inset-0 bg-black/70" aria-label="Close menu" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col border-r border-white/[0.08] bg-[#0a0a0a]">
+          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col border-r border-border bg-card">
             <div className="flex h-14 items-center justify-between px-5">
-              <span className="flex items-center gap-2 text-white">
-                <LogoMark className="size-5" />
-                <span className="text-[16px] font-semibold tracking-tight">FLOWT</span>
-              </span>
-              <button aria-label="Close menu" onClick={() => setOpen(false)} className="rounded-lg p-1 text-zinc-400 hover:text-white">
+              <Logo href="/dashboard" animated={false} />
+              <button aria-label="Close menu" onClick={() => setOpen(false)} className="rounded-lg p-1 text-muted-foreground hover:text-foreground">
                 <X className="size-5" />
               </button>
             </div>
@@ -213,15 +209,16 @@ export function AppShell({ user, workspace, memberships, isAdmin, channels, setu
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-white/[0.08] bg-[#0d0d0d]/85 px-4 backdrop-blur-md lg:px-6">
-          <button className="grid size-9 place-items-center rounded-lg border border-white/[0.1] bg-white/[0.04] lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}>
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2.5 border-b border-border bg-site/85 px-4 backdrop-blur-md sm:px-6">
+          <button className="grid size-9 place-items-center rounded-lg border border-border bg-card lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}>
             <Menu className="size-4" />
           </button>
           <div className="flex-1" />
+          <ThemeToggle />
           <Notifications />
           <UserMenu user={user} />
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-6 lg:px-8">{children}</main>
+        <main className="w-full flex-1 px-4 pb-12 pt-5 sm:px-6">{children}</main>
       </div>
     </div>
   );

@@ -26,7 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     setupProgress(ctx.user.id, ctx.workspace.id),
   ]);
   return (
-    <div className="app-dark relative min-h-dvh bg-site text-foreground">
+    <div className="app-surface relative min-h-dvh bg-site text-foreground">
       <AppShell
         user={{ name: ctx.user.name, email: ctx.user.email, image: ctx.user.image ?? null }}
         workspace={{ id: ctx.workspace.id, name: ctx.workspace.name, plan: ctx.workspace.plan, role: ctx.role }}
