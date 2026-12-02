@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { PLATFORMS, type Platform } from "@/lib/platforms";
+import { CONTENT_FORMATS } from "@/lib/craft";
 import { audit } from "@/server/audit";
 import { db, type DbOrTx } from "@/server/db";
 import { contentItems, contentMedia, contentVariants, mediaAssets, publishingJobs, socialAccounts } from "@/server/db/schema";
@@ -36,6 +37,7 @@ export const contentInput = z.object({
   tags: z.array(tag).max(20).default([]),
   aiGenerated: z.boolean().default(false),
   isTemplate: z.boolean().default(false),
+  format: z.enum(CONTENT_FORMATS).optional(),
   mediaIds: z.array(z.string().uuid()).max(10).default([]),
   variants: z.array(variantInput).max(PLATFORMS.length).default([]),
 });
@@ -88,6 +90,7 @@ export async function createContent(ctx: { workspaceId: string; userId: string }
         tags: input.tags,
         aiGenerated: input.aiGenerated,
         isTemplate: input.isTemplate,
+        format: input.format ?? "post",
       })
       .returning();
     await replaceMedia(row!.id, input.mediaIds, tx);

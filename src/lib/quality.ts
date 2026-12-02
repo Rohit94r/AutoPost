@@ -1,4 +1,8 @@
 import { countHashtags, validateText, type Platform, type ValidationIssue } from "@/lib/platforms";
+import { lintCaption } from "@/server/craft/caption";
+import { detectAi } from "@/server/craft/detect";
+import { INVISIBLE } from "@/server/craft/lexicon";
+import { scoreHook } from "@/server/craft/hook-score";
 
 /**
  * ContentQualityChecker — deterministic checks run on every AI output (server) and live in the
@@ -90,7 +94,70 @@ export function checkQuality(input: QualityInput): QualityReport {
       message: `Check these figures. They don't appear in your source: ${unsupportedNumbers.join(", ")}.`,
     });
   }
+
+  /* ── Craft checks: the deterministic heuristics ported from instagram-agent-skill ── */
+
+  const invisible = countInvisible(input.text);
+  if (invisible.length) {
+    const total = invisible.reduce((a, i) => a + i.count, 0);
+    issues.push({
+      level: "warning",
+      code: "invisible_chars",
+      message: `${total} invisible character(s) in the text (${invisible.map((i) => i.name).slice(0, 3).join(", ")}). They survive copy-paste and read as machine output.`,
+    });
+  }
+
+  if (input.text.trim().length >= 40) {
+    const detect = detectAi(input.text);
+    if (detect.verdict !== "PASS") {
+      issues.push({
+        level: "warning",
+        code: "ai_tell",
+        message: `AI-tell score ${Math.round(detect.score)}/100 (weakest: ${detect.weakest.toLowerCase()}). ${detect.checks[detect.weakest].detail}.`,
+      });
+    }
+  }
+
+  const caption = lintCaption(input.text, { platform: input.platform });
+  for (const check of caption.checks) {
+    if (check.status === "PASS") continue;
+    if (check.check === "LENGTH") continue; // validateText already reports hard limits
+    if (check.check === "HASHTAGS" && check.status === "FAIL") {
+      issues.push({ level: "error", code: "hashtag_cap", message: `Too many hashtags: ${check.detail}.` });
+      continue;
+    }
+    if (check.check === "TAG PLACEMENT") continue;
+    if (check.status === "FAIL") {
+      issues.push({ level: "warning", code: `caption_${check.check.toLowerCase().replace(/\s+/g, "_")}`, message: `${check.check}: ${check.detail}.` });
+    } else if (check.check === "FIRST LINE" || check.check === "ONE ASK" || check.check === "HOOK IS CONCRETE") {
+      issues.push({ level: "warning", code: `caption_${check.check.toLowerCase().replace(/\s+/g, "_")}`, message: `${check.check}: ${check.detail}.` });
+    }
+  }
+
+  const words = input.text.trim().split(/\s+/).filter(Boolean).length;
+  if (words >= 3 && words <= 20 && !/\n/.test(input.text.trim())) {
+    const hook = scoreHook(input.text);
+    if (hook.verdict === "WEAK") {
+      issues.push({
+        level: "warning",
+        code: "weak_hook",
+        message: `Hook score ${Math.round(hook.score)}/100 (weakest: ${hook.weakest.toLowerCase()}). ${hook.checks[hook.weakest].detail}.`,
+      });
+    }
+  }
+
   return { issues, unsupportedNumbers };
+}
+
+/** Invisible characters that survive copy-paste — the most mechanical tell in generated text. */
+export function countInvisible(text: string): { name: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) ?? 0;
+    const entry = INVISIBLE.find((e) => cp >= e.start && cp <= e.end);
+    if (entry) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
+  }
+  return [...counts].map(([name, count]) => ({ name, count }));
 }
 
 /** Numbers/dates in the output that are absent from the source — a cheap fabrication detector. */

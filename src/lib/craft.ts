@@ -216,6 +216,38 @@ export function hashtagCap(platform: Platform, registryCap: number | null): numb
   return registryCap;
 }
 
+/* ───────────────────────────── Stored shapes ───────────────────────────── */
+
+/** A content item's format drives every craft check and the publishing pipeline. */
+export const CONTENT_FORMATS = ["post", "reel", "carousel", "story", "thread", "article"] as const;
+export type ContentFormat = (typeof CONTENT_FORMATS)[number];
+
+/** What the craft panel recorded when the draft was last checked. */
+export interface CraftSnapshot {
+  checkedAt?: string;
+  hook?: HookResult | null;
+  beats?: BeatSheet | null;
+  caption?: CaptionLint | null;
+  detect?: DetectResult | null;
+  profile?: ProfileScore | null;
+  playbook?: string | null;
+  notes?: string[];
+}
+
+/** A DM keyword flow: the message that fires after someone DMs the keyword. */
+export interface DmDelivery {
+  keyword?: string;
+  message?: string;
+  link?: string;
+  /** Hours after the inbound message; Instagram only allows 24 unless a human re-opens. */
+  withinHours?: number;
+}
+
+export interface DmFollowUp {
+  delayHours: number;
+  text: string;
+}
+
 export const FILLER_TAGS = new Set([
   "#viral", "#fyp", "#explore", "#explorepage", "#foryou", "#foryoupage",
   "#trending", "#instagood", "#love", "#follow", "#like4like", "#reels",

@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   customType,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -15,6 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { PLATFORMS } from "../../../lib/platforms";
+import type { CraftSnapshot, DmDelivery, DmFollowUp, ProfileInput, ProfileItemScore } from "../../../lib/craft";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const bytea = customType<{ data: Buffer; driverData: Uint8Array }>({
@@ -401,6 +403,10 @@ export const contentItems = pgTable(
     hashtags: text("hashtags").array().notNull().default(sql`'{}'::text[]`),
     callToAction: text("call_to_action"),
     status: contentStatusEnum("status").notNull().default("draft"),
+    /** post | reel | carousel | story | thread | article — drives craft checks and media rules. */
+    format: text("format").notNull().default("post"),
+    /** Last craft-panel snapshot: hook score, caption lint, beat sheet, AI-tell report. */
+    craft: jsonb("craft").$type<CraftSnapshot | null>(),
     brandProfileId: uuid("brand_profile_id").references(() => brandProfiles.id, { onDelete: "set null" }),
     sourceDocumentId: uuid("source_document_id").references(() => uploadedDocuments.id, { onDelete: "set null" }),
     campaign: text("campaign"),
@@ -664,6 +670,10 @@ export const autoReplyRules = pgTable(
     keywords: text("keywords").array().notNull().default(sql`'{}'::text[]`),
     instructions: text("instructions"),
     mode: text("mode").notNull().default("draft"),
+    /** Keyword delivery for DMs: the message that fires only after the user messages first. */
+    delivery: jsonb("delivery").$type<DmDelivery>().notNull().default({}),
+    /** Two follow-ups inside the 24-hour window. */
+    followUps: jsonb("follow_ups").$type<DmFollowUp[]>().notNull().default([]),
     dailyLimit: integer("daily_limit").notNull().default(50),
     skipNegative: boolean("skip_negative").notNull().default(true),
     brandProfileId: uuid("brand_profile_id").references(() => brandProfiles.id, { onDelete: "set null" }),
@@ -696,6 +706,58 @@ export const postAnalytics = pgTable(
     index("post_analytics_post_metric_idx").on(t.publishedPostId, t.metric, t.collectedAt),
     index("post_analytics_workspace_idx").on(t.workspaceId, t.collectedAt),
   ],
+);
+
+/**
+ * Reels collected from other accounts while browsing. There is no official API for competitor
+ * view counts, so these rows are hand-captured and ranked by multiple over each account's own
+ * median — the input to the /ig-viral swipe file.
+ */
+export const swipeItems = pgTable(
+  "swipe_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    platform: platformEnum("platform").notNull().default("instagram"),
+    account: text("account").notNull(),
+    followers: integer("followers"),
+    medianViews: bigint("median_views", { mode: "number" }),
+    views: bigint("views", { mode: "number" }).notNull(),
+    hook: text("hook").notNull(),
+    url: text("url"),
+    notes: text("notes"),
+    /** Filled by the ranker so a saved swipe file keeps its analysis. */
+    formulaId: integer("formula_id"),
+    formula: text("formula"),
+    outlier: doublePrecision("outlier"),
+    capturedAt: ts("captured_at").notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("swipe_items_workspace_idx").on(t.workspaceId, t.capturedAt)],
+);
+
+/** A scored snapshot of a profile against the 12-part rubric. */
+export const profileAudits = pgTable(
+  "profile_audits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    socialAccountId: uuid("social_account_id").references(() => socialAccounts.id, { onDelete: "set null" }),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    platform: platformEnum("platform").notNull().default("instagram"),
+    handle: text("handle"),
+    score: integer("score").notNull(),
+    total: integer("total").notNull().default(100),
+    items: jsonb("items").$type<ProfileItemScore[]>().notNull().default([]),
+    input: jsonb("input").$type<ProfileInput>().notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index("profile_audits_workspace_idx").on(t.workspaceId, t.createdAt)],
 );
 
 /* ───────────────────── Notifications / audit / usage ───────────────────── */
