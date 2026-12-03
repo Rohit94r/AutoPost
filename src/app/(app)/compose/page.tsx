@@ -41,7 +41,7 @@ export default async function ComposePage({ searchParams }: { searchParams: Prom
         tags: existing.tags,
         brandProfileId: existing.brandProfileId,
         media: existing.media.map((m) => ({ ...m, createdAt: undefined })) as ComposerInitial["media"],
-        variants: Object.fromEntries(existing.variants.map((v) => [v.platform, { body: v.body, hashtags: v.hashtags, includeMedia: v.includeMedia, aiGenerated: v.aiGenerated }])) as ComposerInitial["variants"],
+        variants: Object.fromEntries(existing.variants.map((v) => [v.platform, { body: v.body, hashtags: v.hashtags, includeMedia: v.includeMedia, aiGenerated: v.aiGenerated, options: v.options }])) as ComposerInitial["variants"],
         jobs: existing.jobs.map((j) => ({
           id: j.id,
           platform: j.platform as Platform,

@@ -75,7 +75,7 @@ const PLATFORM_GUIDANCE: Record<Platform, string> = {
   linkedin:
     "LinkedIn: professional yet conversational. Give context and a useful insight or lesson grounded in the facts. Short paragraphs with line breaks. 0–3 relevant hashtags at the end. Up to 3000 characters; medium length is ~600–1200.",
   instagram:
-    "Instagram: caption for an image/Reel. Strong first line (it is truncated in the feed), natural paragraph breaks, a light call to action if appropriate. Hashtags (if preferred) grouped at the end, max 30. Up to 2200 characters.",
+    "Instagram: caption for an image/Reel. Strong first line (it is truncated in the feed), natural paragraph breaks, a light call to action if appropriate. Hashtags (if preferred) grouped at the end, max 5 (Instagram's cap since December 2025). Up to 2200 characters.",
   x: "X: concise and clear; the main message in the first sentence. Hard limit of 280 weighted characters INCLUDING hashtags (URLs count as 23, emojis as 2). Links/hashtags only when genuinely useful (1–2 max).",
   facebook:
     "Facebook Page: friendly and community-minded, 1–3 short paragraphs, a clear takeaway, an optional question to invite comments. Hashtags rarely (0–2).",

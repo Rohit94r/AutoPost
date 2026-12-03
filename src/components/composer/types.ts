@@ -1,4 +1,4 @@
-import type { Platform } from "@/lib/platforms";
+import type { Platform, VariantOptions } from "@/lib/platforms";
 
 export interface MediaItem {
   id: string;
@@ -29,6 +29,8 @@ export interface VariantState {
   includeMedia: boolean;
   aiGenerated: boolean;
   locked?: boolean;
+  /** Instagram format, first comment, website title… */
+  options?: VariantOptions;
 }
 
 export interface JobSummary {

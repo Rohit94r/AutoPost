@@ -88,7 +88,11 @@ export async function preflight(workspaceId: string, contentId: string, accountI
     } else {
       const m = variant.includeMedia ? media : [];
       const text = finalPostText(account.platform, variant.body, variant.hashtags, content.linkUrl);
-      issues.push(...validateText(account.platform, text, { mediaCount: m.length, xMaxLength: env().X_MAX_POST_LENGTH }), ...validateMedia(account.platform, m));
+      const options = variant.options ?? {};
+      issues.push(
+        ...validateText(account.platform, text, { mediaCount: m.length, xMaxLength: env().X_MAX_POST_LENGTH, options }),
+        ...validateMedia(account.platform, m, options),
+      );
       const reach = account.platform === "instagram" && m.length ? publicMediaProblem() : null;
       if (reach) issues.push({ level: "error", code: "media_not_public", message: reach });
     }

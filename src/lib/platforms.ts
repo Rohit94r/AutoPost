@@ -78,7 +78,7 @@ export const PLATFORM_META: Record<Platform, PlatformInfo> = {
     group: "social",
     connection: "oauth",
     can: { publish: true, comments: "read_reply", mentions: false, metrics: true, importPosts: false },
-    note: "Post text, photos and videos to your LinkedIn profile.",
+    note: "Post text, up to 20 photos, a video or a link card to your LinkedIn profile, with an optional first comment.",
     adminNote: "Comments, replies and analytics need LinkedIn Community Management API approval (organization pages).",
   },
   instagram: {
@@ -89,7 +89,7 @@ export const PLATFORM_META: Record<Platform, PlatformInfo> = {
     group: "social",
     connection: "oauth",
     can: { publish: true, comments: "read_reply", mentions: false, metrics: true, importPosts: true },
-    note: "Post photos and Reels to an Instagram Business or Creator account, and reply to comments.",
+    note: "Post photos, carousels, Reels and Stories to an Instagram Business or Creator account, reply to comments and send keyword DMs.",
     adminNote: "Instagram downloads media from a public HTTPS URL, so APP_BASE_URL must be your public domain.",
   },
   x: {
@@ -100,7 +100,7 @@ export const PLATFORM_META: Record<Platform, PlatformInfo> = {
     group: "social",
     connection: "oauth",
     can: { publish: true, comments: "read_reply", mentions: true, metrics: true, importPosts: true },
-    note: "Post to X and answer people who mention you.",
+    note: "Post to X, including threads, and answer people who mention you.",
     adminNote: "Pay-per-use API: posts with links and every read cost credits on your X developer account.",
   },
   facebook: {
@@ -218,24 +218,112 @@ export const PLATFORM_META: Record<Platform, PlatformInfo> = {
     note: "Publishes to your own WordPress site with an Application Password (Users → Profile).",
   },
   webhook: {
-    label: "Custom website",
+    label: "Your website",
     short: "web",
     color: "#a3e635",
     docs: "/help#webhooks",
     group: "web",
     connection: "credentials",
     can: { publish: true, comments: "none", mentions: false, metrics: false, importPosts: false },
-    note: "Sends each post as signed JSON to your own website or automation endpoint.",
+    note: "Publish to your own website (not WordPress): your site reads a JSON or RSS feed, or FLOWT pushes signed JSON to your endpoint.",
   },
 };
+
+/* ───────────────────────── Per-destination publishing options ───────────────────────── */
+
+/** Instagram post type. "auto": a carousel for 2+ files, a Reel for one video, else a feed photo. */
+export const IG_FORMATS = ["auto", "feed", "reel", "story"] as const;
+export type IgFormat = (typeof IG_FORMATS)[number];
+export type ResolvedIgFormat = "feed" | "reel" | "story" | "carousel";
+
+/** Options stored on each platform version of a post (content_variants.options). */
+export interface VariantOptions {
+  igFormat?: IgFormat;
+  /** Posted as the first comment right after publishing (Instagram, LinkedIn; a reply on X). */
+  firstComment?: string;
+  /** Post title for blogs and websites (WordPress, Your website). Defaults to the first line. */
+  title?: string;
+}
+
+/** Platforms whose posts have a title of their own. */
+export const TITLED_PLATFORMS: readonly Platform[] = ["wordpress", "webhook"];
+
+/** Platforms that can post a first comment on the new post through their API. */
+export const FIRST_COMMENT_PLATFORMS: readonly Platform[] = ["instagram", "linkedin", "x"];
+export const FIRST_COMMENT_MAX: Partial<Record<Platform, number>> = { instagram: 2200, linkedin: 1250, x: 280 };
+
+export function resolveIgFormat(format: IgFormat | undefined, media: { kind: "image" | "video" }[]): ResolvedIgFormat {
+  if (format === "story") return "story";
+  if (media.length > 1) return "carousel";
+  if (format === "reel" || media[0]?.kind === "video") return "reel";
+  return "feed";
+}
+
+/** X threads: posts are separated by a line that contains only "---". */
+const THREAD_SEPARATOR = /\r?\n[ \t]*-{3,}[ \t]*(?:\r?\n|$)/;
+export const MAX_THREAD_POSTS = 25;
+
+export function splitThread(text: string): string[] {
+  const parts = text
+    .split(THREAD_SEPARATOR)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return parts.length ? parts : [text.trim()];
+}
+
+export const joinThread = (parts: string[]) => parts.join("\n\n---\n\n");
+
+/**
+ * Break long text into posts that each fit `max` (X weighted length by default): whole paragraphs
+ * first, then sentences, then words. Never splits inside a word unless the word alone is too long.
+ */
+export function autoSplitThread(text: string, max = 280, measure: (s: string) => number = xWeightedLength): string[] {
+  const out: string[] = [];
+  let cur = "";
+  const flush = () => {
+    if (cur.trim()) out.push(cur.trim());
+    cur = "";
+  };
+  const place = (piece: string, joiner: string, level: 0 | 1 | 2) => {
+    const next = cur ? cur + joiner + piece : piece;
+    if (measure(next.trim()) <= max) return void (cur = next);
+    if (measure(piece.trim()) <= max) {
+      flush();
+      cur = piece.trimStart();
+      return;
+    }
+    // Too long on its own: break it into sentences, then words.
+    if (level === 0) {
+      const sentences = piece.match(/[^.!?\n]+(?:[.!?]+["')\]]*|\n|$)\s*/g) ?? [];
+      if (sentences.length > 1) return sentences.forEach((s, i) => place(s, i === 0 ? joiner : "", 1));
+    }
+    if (level <= 1) {
+      const words = piece.split(/(?<=\s)/);
+      if (words.length > 1) return words.forEach((w, i) => place(w, i === 0 ? joiner : "", 2));
+    }
+    // One word longer than a whole post: hard cut.
+    flush();
+    for (let i = 0; i < piece.length; ) {
+      let end = Math.min(piece.length, i + max);
+      while (end > i + 1 && measure(piece.slice(i, end)) > max) end--;
+      cur = piece.slice(i, end);
+      flush();
+      i = end;
+    }
+  };
+  for (const para of splitThread(text).join("\n\n").split(/\n{2,}/)) if (para.trim()) place(para.trim(), "\n\n", 0);
+  flush();
+  return out;
+}
 
 const IMG_COMMON = ["image/jpeg", "image/png", "image/webp"];
 
 const LIMITS: Record<Platform, PlatformLimits> = {
-  // WebP is converted to JPEG automatically before upload.
-  linkedin: { maxChars: 3000, maxHashtags: null, maxMentions: null, requiresMedia: false, maxImages: 1, maxVideos: 1, imageMimeTypes: [...IMG_COMMON, "image/gif"], videoMimeTypes: ["video/mp4"], weightedCount: false },
+  // WebP is converted to JPEG automatically before upload. 2–20 images become a multi-image post.
+  linkedin: { maxChars: 3000, maxHashtags: null, maxMentions: null, requiresMedia: false, maxImages: 20, maxVideos: 1, imageMimeTypes: [...IMG_COMMON, "image/gif"], videoMimeTypes: ["video/mp4"], weightedCount: false },
   // Instagram publishing accepts JPEG only; PNG/WebP are converted to JPEG automatically.
-  instagram: { maxChars: 2200, maxHashtags: 30, maxMentions: 20, requiresMedia: true, maxImages: 1, maxVideos: 1, imageMimeTypes: IMG_COMMON, videoMimeTypes: ["video/mp4", "video/quicktime"], weightedCount: false },
+  // Up to 10 files make a carousel. Hashtags: Instagram cut the cap to 5 per post (December 2025).
+  instagram: { maxChars: 2200, maxHashtags: 5, maxMentions: 20, requiresMedia: true, maxImages: 10, maxVideos: 10, imageMimeTypes: IMG_COMMON, videoMimeTypes: ["video/mp4", "video/quicktime"], weightedCount: false },
   x: { maxChars: 280, maxHashtags: null, maxMentions: null, requiresMedia: false, maxImages: 4, maxVideos: 1, imageMimeTypes: [...IMG_COMMON, "image/gif"], videoMimeTypes: ["video/mp4"], weightedCount: true },
   facebook: { maxChars: 63206, maxHashtags: null, maxMentions: null, requiresMedia: false, maxImages: 1, maxVideos: 1, imageMimeTypes: [...IMG_COMMON, "image/gif"], videoMimeTypes: ["video/mp4", "video/quicktime"], weightedCount: false },
   threads: { maxChars: 500, maxHashtags: 1, maxMentions: null, requiresMedia: false, maxImages: 1, maxVideos: 1, imageMimeTypes: IMG_COMMON, videoMimeTypes: ["video/mp4", "video/quicktime"], weightedCount: false },
@@ -320,15 +408,22 @@ function escapeRegExp(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export function validateMedia(platform: Platform, media: { kind: "image" | "video"; mimeType: string }[]): ValidationIssue[] {
+export function validateMedia(platform: Platform, media: { kind: "image" | "video"; mimeType: string }[], options: VariantOptions = {}): ValidationIssue[] {
   const limits = platformLimits(platform);
   const label = PLATFORM_META[platform].label;
   const issues: ValidationIssue[] = [];
   const images = media.filter((m) => m.kind === "image");
   const videos = media.filter((m) => m.kind === "video");
-  if (images.length > limits.maxImages) issues.push({ level: "error", code: "too_many_images", message: `${label} supports up to ${limits.maxImages} image(s) per post here.` });
-  if (videos.length > limits.maxVideos) issues.push({ level: "error", code: "too_many_videos", message: `${label} supports ${limits.maxVideos} video per post.` });
-  if (images.length && videos.length) issues.push({ level: "error", code: "mixed_media", message: `${label} posts can't mix images and video here.` });
+  if (platform === "instagram") {
+    const fmt = resolveIgFormat(options.igFormat, media);
+    if (fmt === "story" && media.length > 1) issues.push({ level: "error", code: "story_one_file", message: "An Instagram Story takes one photo or video. Remove the extra files or post them as separate stories." });
+    if (options.igFormat === "reel" && (media.length !== 1 || videos.length !== 1)) issues.push({ level: "error", code: "reel_needs_video", message: "An Instagram Reel needs exactly one video." });
+    if (fmt === "carousel" && media.length > 10) issues.push({ level: "error", code: "too_many_items", message: "An Instagram carousel holds up to 10 photos or videos." });
+  } else {
+    if (images.length > limits.maxImages) issues.push({ level: "error", code: "too_many_images", message: `${label} supports up to ${limits.maxImages} image(s) per post here.` });
+    if (videos.length > limits.maxVideos) issues.push({ level: "error", code: "too_many_videos", message: `${label} supports ${limits.maxVideos} video per post.` });
+    if (images.length && videos.length) issues.push({ level: "error", code: "mixed_media", message: `${label} posts can't mix images and video here.` });
+  }
   if (limits.requiresKind && media.length && !media.some((m) => m.kind === limits.requiresKind)) {
     issues.push({ level: "error", code: "media_kind", message: `${label} needs ${limits.requiresKind === "video" ? "a video" : "an image"}.` });
   }
@@ -362,16 +457,31 @@ export function textLength(platform: Platform, text: string): number {
 export function validateText(
   platform: Platform,
   text: string,
-  opts: { mediaCount?: number; xMaxLength?: number } = {},
+  opts: { mediaCount?: number; xMaxLength?: number; options?: VariantOptions } = {},
 ): ValidationIssue[] {
   const limits = platformLimits(platform, opts);
   const issues: ValidationIssue[] = [];
-  const len = textLength(platform, text);
   const label = PLATFORM_META[platform].label;
+  const thread = platform === "x" ? splitThread(text) : [text];
+  const len = Math.max(...thread.map((t) => textLength(platform, t)));
+  const firstComment = opts.options?.firstComment?.trim();
+  if (firstComment && FIRST_COMMENT_PLATFORMS.includes(platform)) {
+    const max = FIRST_COMMENT_MAX[platform] ?? limits.maxChars;
+    const n = textLength(platform, firstComment);
+    if (n > max) issues.push({ level: "error", code: "first_comment_too_long", message: `${label} first comment allows ${max} characters; this has ${n}.` });
+  }
+  const story = platform === "instagram" && opts.options?.igFormat === "story";
+  if (story && text.trim()) issues.push({ level: "warning", code: "story_caption", message: "Instagram Stories don't show a caption. The text stays in FLOWT only." });
   if (text.trim().length === 0 && !(opts.mediaCount && platform !== "linkedin")) {
     issues.push({ level: "error", code: "empty", message: `${label} post text is empty.` });
   }
-  if (len > limits.maxChars) {
+  if (thread.length > 1) {
+    if (thread.length > MAX_THREAD_POSTS) issues.push({ level: "error", code: "thread_too_long", message: `X threads here are limited to ${MAX_THREAD_POSTS} posts; this has ${thread.length}.` });
+    thread.forEach((t, i) => {
+      const n = textLength(platform, t);
+      if (n > limits.maxChars) issues.push({ level: "error", code: "too_long", message: `Post ${i + 1} of ${thread.length} in the thread is ${n}/${limits.maxChars} (weighted).` });
+    });
+  } else if (len > limits.maxChars) {
     issues.push({
       level: "error",
       code: "too_long",

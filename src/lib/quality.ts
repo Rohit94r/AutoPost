@@ -1,4 +1,4 @@
-import { countHashtags, validateText, type Platform, type ValidationIssue } from "@/lib/platforms";
+import { countHashtags, validateText, type Platform, type ValidationIssue, type VariantOptions } from "@/lib/platforms";
 import { lintCaption } from "@/server/craft/caption";
 import { detectAi } from "@/server/craft/detect";
 import { INVISIBLE } from "@/server/craft/lexicon";
@@ -48,6 +48,7 @@ export interface QualityInput {
   hashtags?: "none" | "minimal" | "moderate" | "generous";
   mediaCount?: number;
   xMaxLength?: number;
+  options?: VariantOptions;
 }
 
 export interface QualityReport {
@@ -56,7 +57,7 @@ export interface QualityReport {
 }
 
 export function checkQuality(input: QualityInput): QualityReport {
-  const issues: ValidationIssue[] = [...validateText(input.platform, input.text, { mediaCount: input.mediaCount, xMaxLength: input.xMaxLength })];
+  const issues: ValidationIssue[] = [...validateText(input.platform, input.text, { mediaCount: input.mediaCount, xMaxLength: input.xMaxLength, options: input.options })];
   const lower = input.text.toLowerCase();
 
   for (const phrase of CLICHES) {

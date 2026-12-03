@@ -1,5 +1,5 @@
 import "server-only";
-import { composeFinalText, type Platform } from "@/lib/platforms";
+import { composeFinalText, countHashtags, platformLimits, type Platform } from "@/lib/platforms";
 import { checkQuality } from "@/lib/quality";
 import { CONTENT_DIRECTIONS, type DirectionId, type WritingControls } from "@/lib/writing";
 import type { ExtractedField } from "@/server/db/schema";
@@ -23,7 +23,10 @@ interface Ctx {
 
 const LENGTH_TEMP = { short: 0.6, medium: 0.7, long: 0.75 } as const;
 
-function withQuality(platform: Platform, text: string, hashtags: string[], source: string, controls: WritingControls) {
+function withQuality(platform: Platform, text: string, rawHashtags: string[], source: string, controls: WritingControls) {
+  // Never hand back more tags than the platform allows (Instagram: 5), counting tags in the text too.
+  const cap = platformLimits(platform).maxHashtags;
+  const hashtags = cap === null ? rawHashtags : rawHashtags.slice(0, Math.max(0, cap - countHashtags(text)));
   const final = composeFinalText(text, hashtags);
   const report = checkQuality({
     text: final,

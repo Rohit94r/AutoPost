@@ -15,7 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { PLATFORMS } from "../../../lib/platforms";
+import { PLATFORMS, type VariantOptions } from "../../../lib/platforms";
 import type { CraftSnapshot, DmDelivery, DmFollowUp, ProfileInput, ProfileItemScore } from "../../../lib/craft";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -454,6 +454,8 @@ export const contentVariants = pgTable(
     hashtags: text("hashtags").array().notNull().default(sql`'{}'::text[]`),
     includeMedia: boolean("include_media").notNull().default(true),
     aiGenerated: boolean("ai_generated").notNull().default(false),
+    /** Per-destination options: Instagram format (feed/reel/story), first comment, … */
+    options: jsonb("options").$type<VariantOptions>().notNull().default({}),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -494,6 +496,9 @@ export interface PayloadSnapshot {
   text: string;
   mediaIds: string[];
   linkUrl?: string | null;
+  /** Title sent to blogs/websites (the version's title, else the post's label). */
+  title?: string;
+  options?: VariantOptions;
 }
 
 export const publishingJobs = pgTable(
@@ -683,6 +688,49 @@ export const autoReplyRules = pgTable(
   },
   (t) => [index("auto_reply_rules_workspace_idx").on(t.workspaceId)],
 );
+
+/**
+ * Direct messages (Instagram): inbound messages from webhooks, keyword deliveries, private replies
+ * to comments, follow-ups waiting for their time, and manual replies from the inbox.
+ */
+export const directMessages = pgTable(
+  "direct_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    socialAccountId: uuid("social_account_id")
+      .notNull()
+      .references(() => socialAccounts.id, { onDelete: "cascade" }),
+    platform: platformEnum("platform").notNull(),
+    /** The other person's platform id (Instagram-scoped id). */
+    contactExternalId: text("contact_external_id").notNull(),
+    contactHandle: text("contact_handle"),
+    direction: text("direction").notNull(), // in | out
+    /** message | delivery | private_reply | follow_up | manual */
+    kind: text("kind").notNull().default("message"),
+    /** received | scheduled | sent | failed | cancelled */
+    status: text("status").notNull(),
+    text: text("text").notNull().default(""),
+    externalId: text("external_id"),
+    /** For private replies: the comment that triggered it. */
+    commentExternalId: text("comment_external_id"),
+    ruleId: uuid("rule_id").references(() => autoReplyRules.id, { onDelete: "set null" }),
+    dueAt: ts("due_at"),
+    sentAt: ts("sent_at"),
+    error: text("error"),
+    occurredAt: ts("occurred_at").notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("direct_messages_external_unique").on(t.socialAccountId, t.externalId),
+    index("direct_messages_thread_idx").on(t.socialAccountId, t.contactExternalId, t.occurredAt),
+    index("direct_messages_due_idx").on(t.status, t.dueAt),
+    index("direct_messages_workspace_idx").on(t.workspaceId, t.occurredAt),
+  ],
+);
+
 
 export const postAnalytics = pgTable(
   "post_analytics",

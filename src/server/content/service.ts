@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
-import { PLATFORMS, type Platform } from "@/lib/platforms";
+import { IG_FORMATS, PLATFORMS, type Platform } from "@/lib/platforms";
 import { CONTENT_FORMATS } from "@/lib/craft";
 import { audit } from "@/server/audit";
 import { db, type DbOrTx } from "@/server/db";
@@ -17,6 +17,14 @@ export const variantInput = z.object({
   hashtags: z.array(tag).max(30).default([]),
   includeMedia: z.boolean().default(true),
   aiGenerated: z.boolean().default(false),
+  options: z
+    .object({
+      igFormat: z.enum(IG_FORMATS).optional(),
+      firstComment: z.string().max(2200).optional(),
+      title: z.string().trim().max(200).optional(),
+    })
+    .strip()
+    .optional(),
 });
 
 export const contentInput = z.object({
@@ -63,10 +71,11 @@ async function upsertVariants(workspaceId: string, contentId: string, variants: 
   for (const v of variants) {
     await conn
       .insert(contentVariants)
-      .values({ workspaceId, contentId, platform: v.platform, body: v.body, hashtags: v.hashtags, includeMedia: v.includeMedia, aiGenerated: v.aiGenerated })
+      .values({ workspaceId, contentId, platform: v.platform, body: v.body, hashtags: v.hashtags, includeMedia: v.includeMedia, aiGenerated: v.aiGenerated, options: v.options ?? {} })
       .onConflictDoUpdate({
         target: [contentVariants.contentId, contentVariants.platform],
-        set: { body: v.body, hashtags: v.hashtags, includeMedia: v.includeMedia, aiGenerated: v.aiGenerated, updatedAt: new Date() },
+        // Callers that don't send options (AI tools, plans) keep the ones already saved.
+        set: { body: v.body, hashtags: v.hashtags, includeMedia: v.includeMedia, aiGenerated: v.aiGenerated, ...(v.options ? { options: v.options } : {}), updatedAt: new Date() },
       });
   }
 }
@@ -217,7 +226,7 @@ export async function duplicateContent(ctx: { workspaceId: string; userId: strin
     aiGenerated: src.aiGenerated,
     isTemplate: false,
     mediaIds: src.media.map((m) => m.id),
-    variants: src.variants.map((v) => ({ platform: v.platform, body: v.body, hashtags: v.hashtags, includeMedia: v.includeMedia, aiGenerated: v.aiGenerated })),
+    variants: src.variants.map((v) => ({ platform: v.platform, body: v.body, hashtags: v.hashtags, includeMedia: v.includeMedia, aiGenerated: v.aiGenerated, options: v.options })),
   });
   return created;
 }

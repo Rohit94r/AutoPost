@@ -37,7 +37,7 @@ export const POST = apiRoute<{ id: string }>({ rateLimit: RATE_LIMITS.ai }, asyn
       brandProfileId: brandId,
       sourceDocumentId: id,
       mediaIds: [],
-      variants: result.variants.map((v) => ({ platform: v.platform, body: v.text, hashtags: v.hashtags, includeMedia: true, aiGenerated: true })),
+      variants: result.variants.map((v) => ({ platform: v.platform, body: v.text, hashtags: v.hashtags, includeMedia: true, aiGenerated: true, options: {} })),
     },
   );
   return NextResponse.json({ contentId: content.id, ...result }, { status: 201 });

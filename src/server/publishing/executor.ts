@@ -81,8 +81,14 @@ export async function executePublishingJob(jobId: string, opts: ExecuteOptions):
 
     const text = finalPostText(job.platform, variant.body, variant.hashtags, content.linkUrl);
 
-    // Freeze exactly what we're about to send (audit / history).
-    await db.update(publishingJobs).set({ payloadSnapshot: { text, mediaIds: mediaRows.map((m) => m.id), linkUrl: content.linkUrl } }).where(eq(publishingJobs.id, jobId));
+    const options = variant.options ?? {};
+    const title = options.title?.trim() || content.title;
+
+    // Freeze exactly what we're about to send (audit / history / the website feed).
+    await db
+      .update(publishingJobs)
+      .set({ payloadSnapshot: { text, title, mediaIds: mediaRows.map((m) => m.id), linkUrl: content.linkUrl, options } })
+      .where(eq(publishingJobs.id, jobId));
 
     const accessToken = await getAccessToken(account);
     const result = await getAdapter(job.platform).publish({
@@ -90,29 +96,52 @@ export async function executePublishingJob(jobId: string, opts: ExecuteOptions):
       account: { externalAccountId: account.externalAccountId, accountType: account.accountType, username: account.username, metadata: account.metadata },
       text,
       media: mediaRows.map((m) => prepareMedia(m, job.platform)),
-      title: content.title,
+      title,
       linkUrl: content.linkUrl,
       idempotencyKey: job.id,
       signal: opts.signal,
+      options,
     });
+    const warnings = result.warnings?.filter(Boolean) ?? [];
 
     // Success is recorded only after the platform confirmed and returned an id.
     await db.transaction(async (tx) => {
       const completedAt = now();
       await tx
         .update(publishingJobs)
-        .set({ status: "published", externalPostId: result.externalPostId, publishedUrl: result.url, completedAt, lockedAt: null, lockedBy: null, lastErrorCode: null, lastErrorMessage: null })
+        .set({
+          status: "published",
+          externalPostId: result.externalPostId,
+          publishedUrl: result.url,
+          completedAt,
+          lockedAt: null,
+          lockedBy: null,
+          // Published, but something after it (first comment, rest of a thread) needs a look.
+          lastErrorCode: warnings.length ? "published_with_warnings" : null,
+          lastErrorMessage: warnings.length ? warnings.join(" ").slice(0, 1000) : null,
+        })
         .where(eq(publishingJobs.id, jobId));
       await tx
         .insert(publishedPosts)
-        .values({ jobId, workspaceId: job.workspaceId, contentId: job.contentId, socialAccountId: account.id, platform: job.platform, externalPostId: result.externalPostId, url: result.url, publishedAt: completedAt })
+        .values({ jobId, workspaceId: job.workspaceId, contentId: job.contentId, socialAccountId: account.id, platform: job.platform, externalPostId: result.externalPostId, url: result.url, text: text.slice(0, 5000), publishedAt: completedAt })
         .onConflictDoNothing();
       await tx
         .update(publishingAttempts)
         .set({ finishedAt: completedAt, outcome: "success", platformRequestId: result.platformRequestId ?? null, durationMs: Date.now() - started })
         .where(eq(publishingAttempts.id, attempt!.id));
     });
-    log.info({ externalPostId: result.externalPostId }, "published");
+    log.info({ externalPostId: result.externalPostId, warnings: warnings.length }, "published");
+    if (warnings.length) {
+      await notify({
+        workspaceId: job.workspaceId,
+        type: "publish_partial",
+        severity: "warning",
+        title: `Posted on ${PLATFORM_META[job.platform].label}, with a problem`,
+        body: warnings.join(" "),
+        link: `/history?content=${job.contentId}`,
+        dedupeKey: `warnings:${jobId}`,
+      });
+    }
     await afterOutcome(job.contentId, job.workspaceId, content.title);
     return { state: "published", externalPostId: result.externalPostId, url: result.url };
   } catch (err) {

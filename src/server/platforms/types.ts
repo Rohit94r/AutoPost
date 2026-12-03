@@ -1,4 +1,4 @@
-import type { Platform } from "@/lib/platforms";
+import type { Platform, VariantOptions } from "@/lib/platforms";
 
 export interface TokenSet {
   accessToken: string;
@@ -48,13 +48,23 @@ export interface PublishInput {
   idempotencyKey?: string;
   /** Hook for long operations (media processing) to report progress / respect shutdown. */
   signal?: AbortSignal;
+  /** Per-destination options (Instagram format, first comment). */
+  options?: VariantOptions;
 }
 
 export interface PublishResult {
   externalPostId: string;
   url: string | null;
   platformRequestId?: string | null;
+  /**
+   * Things that went wrong after the post went live (first comment, later posts of a thread).
+   * The post itself succeeded, so these never fail or retry the job.
+   */
+  warnings?: string[];
 }
+
+/** Where a direct message goes: an existing conversation, or a private reply to a comment. */
+export type MessageRecipient = { userId: string } | { commentId: string };
 
 export interface MetricValue {
   metric: string;
@@ -126,6 +136,10 @@ export interface PlatformAdapter {
   fetchRecentPosts?(input: { accessToken: string; account: PublishInput["account"]; limit: number }): Promise<RemotePost[]>;
   /** Account-level numbers such as followers. */
   fetchAccountStats?(input: { accessToken: string; account: PublishInput["account"] }): Promise<AccountStats>;
+  /** Send a direct message (Instagram: inside the 24-hour window, or one private reply per comment). */
+  sendDirectMessage?(input: { accessToken: string; account: PublishInput["account"]; to: MessageRecipient; text: string }): Promise<{ externalId: string | null; recipientId?: string | null }>;
+  /** Ask the platform to push events (comments, messages) to our webhook. Returns false when it refused. */
+  subscribeRealtime?(input: { accessToken: string; account: PublishInput["account"] }): Promise<boolean>;
   isConfigured(): boolean;
   requestedScopes(): string[];
   /** Scopes without which publishing cannot work. */
