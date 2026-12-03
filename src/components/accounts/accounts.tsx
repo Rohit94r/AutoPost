@@ -28,6 +28,10 @@ export interface AccountView {
   createdAt: string;
   settings: Record<string, string>;
   boards: { id: string; name: string }[];
+  /** "Your website" connections: the public feed the site reads, and whether FLOWT also pushes. */
+  website?: { json: string; rss: string; pushes: boolean; siteUrl: string | null } | null;
+  /** Instagram: whether real-time webhooks were switched on for this account (null = unknown). */
+  realtime?: boolean | null;
 }
 
 export interface PlatformView {
@@ -223,7 +227,7 @@ function PlatformCard({
 }) {
   const meta = PLATFORM_META[p.platform];
   const isCred = meta.connection === "credentials";
-  const hasSettings = p.platform === "reddit" || p.platform === "pinterest" || p.platform === "youtube" || p.platform === "tiktok";
+  const hasSettings = p.platform === "reddit" || p.platform === "pinterest" || p.platform === "youtube" || p.platform === "tiktok" || p.platform === "webhook";
   return (
     <GlassCard className="flex flex-col">
       <div className="flex items-center gap-3">
@@ -394,19 +398,25 @@ function SettingsDialog({ account, onClose, onDone }: { account: AccountView; on
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title={`${account.displayName} settings`}
+      title={account.platform === "webhook" ? `${account.displayName}: connect your site` : `${account.displayName} settings`}
+      wide={account.platform === "webhook"}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={save} loading={busy}>
-            Save
-          </Button>
-        </>
+        account.platform === "webhook" ? (
+          <Button onClick={onClose}>Done</Button>
+        ) : (
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button onClick={save} loading={busy}>
+              Save
+            </Button>
+          </>
+        )
       }
     >
       <div className="space-y-4">
+        {account.platform === "webhook" && account.website && <WebsiteFeed feed={account.website} />}
         {account.platform === "reddit" && (
           <Field label="Post to subreddit" htmlFor="sr" hint={`Leave empty to post to your profile (u_${account.username ?? "you"}). Follow each subreddit's rules.`}>
             <Input id="sr" placeholder="e.g. SideProject" value={s.subreddit ?? ""} onChange={(e) => setS({ ...s, subreddit: e.target.value.replace(/^\/?r\//, "") })} />
@@ -445,6 +455,46 @@ function SettingsDialog({ account, onClose, onDone }: { account: AccountView; on
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** How a personal site gets its posts: read the feed (no server code), or receive pushes. */
+function WebsiteFeed({ feed }: { feed: NonNullable<AccountView["website"]> }) {
+  const copy = (v: string) => void navigator.clipboard.writeText(v).then(() => toast.success("Copied"));
+  const snippet = `// Any site: fetch your posts (build time or in the browser)
+const res = await fetch("${feed.json}");
+const { items } = await res.json();
+// each item: title, content_html, content_text, summary, image,
+// date_published, tags, attachments, _flowt.slug, _flowt.media`;
+  return (
+    <div className="space-y-4 text-sm">
+      <p className="text-fog">
+        Every post you publish to this website shows up in the feeds below within a minute. Your site reads one of them and renders the posts its own way: no WordPress, no server code needed.
+      </p>
+      {[
+        { label: "JSON Feed (for Next.js, Astro, React, plain JavaScript)", url: feed.json },
+        { label: "RSS (for Hugo, Jekyll, Eleventy and feed readers)", url: feed.rss },
+      ].map((f) => (
+        <Field key={f.url} label={f.label}>
+          <div className="flex gap-2">
+            <Input readOnly value={f.url} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
+            <Button size="sm" variant="glass" onClick={() => copy(f.url)}>
+              Copy
+            </Button>
+          </div>
+        </Field>
+      ))}
+      <div>
+        <p className="mb-1.5 text-[13px] font-medium text-fog">Example</p>
+        <pre className="overflow-x-auto rounded-xl bg-black/40 p-3 font-mono text-[11.5px] leading-relaxed text-mist">{snippet}</pre>
+      </div>
+      <Notice tone={feed.pushes ? "success" : "info"}>
+        {feed.pushes
+          ? "Push is on too: FLOWT also sends each post to your endpoint as signed JSON the moment it publishes (check the X-FLOWT-Signature header)."
+          : "Push is off. To have FLOWT send each post to your server instead, reconnect this website with a push endpoint and signing secret."}
+      </Notice>
+      <p className="text-xs text-stone">Images and videos in the feed have permanent links for as long as the post stays published. Anyone with the feed link can read the published posts, like any public blog feed.</p>
+    </div>
   );
 }
 
