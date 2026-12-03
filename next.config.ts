@@ -39,10 +39,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["sharp", "pino", "bullmq", "ioredis", "unpdf", "postgres"],
   images: { remotePatterns: [{ protocol: "https", hostname: "**" }] },
-  // Pages merged in the v2 navigation: AI studio + Documents → Create post, Library → History, Autopilot → Inbox.
+  // Pages merged in the v2 navigation: Documents → Create post, Library → History, Autopilot → Inbox.
+  // /studio is a real page now (the thirteen playbooks), so it must not redirect.
   async redirects() {
     return [
-      { source: "/studio", destination: "/compose", permanent: true },
       { source: "/documents", destination: "/compose?start=document", permanent: true },
       { source: "/documents/:id", destination: "/compose?document=:id", permanent: true },
       { source: "/library", destination: "/history?tab=posts", permanent: true },
