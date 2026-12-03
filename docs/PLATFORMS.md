@@ -1,5 +1,7 @@
 # Platform setup (15 platforms)
 
+Focus platforms (live for customers): **LinkedIn, Instagram, X, WordPress and Your website**. The rest show as Coming soon.
+
 Replace `https://app.example.com` with your `APP_BASE_URL`. Register **exact** redirect URLs; platforms reject mismatches.
 
 ## URLs every app review asks for
@@ -19,9 +21,9 @@ Set `LEGAL_ENTITY_NAME`, `SUPPORT_EMAIL` and `LEGAL_JURISDICTION` so the legal p
 
 | Platform | Connect | Publish | Comments & replies | Mentions | Analytics | Key restriction |
 |---|---|---|---|---|---|---|
-| LinkedIn | OAuth | Text, image, video | Org pages only | No | Org/approved | Comments and analytics need Community Management API approval |
-| Instagram | OAuth (Instagram Login) | Image, Reel | Yes | No (webhook only) | Yes | Business/Creator accounts; public media URL; app review |
-| X | OAuth 2.0 PKCE | Text, 4 images, video | Yes* | Yes | Yes | Pay-per-use; *API replies only to posts that mention/quote you (since Feb 2026) |
+| LinkedIn | OAuth | Text, up to 20 images, video, link card, first comment | Org pages only | No | Org/approved | Comments and analytics need Community Management API approval |
+| Instagram | OAuth (Instagram Login) | Photo, carousel (≤ 10), Reel, Story, first comment | Yes, real time with the webhook | No | Yes | Business/Creator accounts; public media URL; app review. Keyword DMs need the messaging permission |
+| X | OAuth 2.0 PKCE | Text, 4 images, video, threads, first reply | Yes* | Yes | Yes | Pay-per-use; *API replies only to posts that mention/quote you (since Feb 2026) |
 | Facebook Pages | OAuth (Facebook Login) | Text/link, photo, video | Yes | No | Yes | Pages only (no personal timelines); app review + business verification |
 | Threads | OAuth | Text, image, video | Yes | Yes | Yes | 500 chars; 250 posts / 1000 replies per day |
 | YouTube | Google OAuth | Video | Yes | No | Yes | Upload quota 100/day by default |
@@ -33,7 +35,7 @@ Set `LEGAL_ENTITY_NAME`, `SUPPORT_EMAIL` and `LEGAL_JURISDICTION` so the legal p
 | Telegram | Bot token + channel | Text, photo, video | No | No | No | Bot must be a channel admin |
 | Discord | Channel webhook | Text, files | No | No | No | Webhooks can't read messages |
 | WordPress | Application password | Blog post + featured image | Yes | No | No | HTTPS site with REST API enabled |
-| Custom website | Signed webhook | JSON payload | No | No | No | Verify `X-FLOWT-Signature` on your server |
+| Your website | Site address and/or signed push endpoint | JSON Feed + RSS your site reads; optional signed JSON push | No | No | No | Verify `X-FLOWT-Signature` if you use push |
 
 The app shows these same capabilities on the Accounts page, so users always know what will and won't work.
 
@@ -50,8 +52,9 @@ The app shows these same capabilities on the Accounts page, so users always know
 2. Set the redirect `…/social-accounts/instagram/callback`. Use the **Instagram** app ID and secret (`INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET`).
 3. Permissions: `instagram_business_basic`, `instagram_business_content_publish`, `instagram_business_manage_comments`, `instagram_business_manage_insights`. If one isn't enabled on your app, set `INSTAGRAM_REQUEST_COMMENTS=false` or `INSTAGRAM_REQUEST_INSIGHTS=false`.
 4. Add the **Deauthorize** and **Data deletion** callback URLs from the table above.
-5. Add testers while in development. Submit for **App Review** before public launch.
-6. Media must be publicly downloadable. Use `STORAGE_DRIVER=s3`, or a public HTTPS `APP_BASE_URL`.
+5. **Real-time comments and DMs**: in Instagram → **Webhooks**, set the callback `…/api/webhooks/instagram` and a verify token you choose (also set it as `META_WEBHOOK_VERIFY_TOKEN`). Subscribe to `comments` and `messages`. Deliveries are signed with the Meta app secret: set `META_APP_SECRET` if it differs from `INSTAGRAM_APP_SECRET`. Accounts subscribe themselves when they connect (reconnect existing ones once).
+6. Add testers while in development. Submit for **App Review** before public launch.
+7. Media must be publicly downloadable. Use `STORAGE_DRIVER=s3`, or a public HTTPS `APP_BASE_URL`.
 
 ## Facebook Pages
 1. In the same or a separate Meta app, add **Facebook Login for Business**. Set the redirect `…/social-accounts/facebook/callback`.
@@ -102,8 +105,13 @@ linked to a Facebook Page. Keep `INSTAGRAM_REQUEST_MESSAGES=false` until the per
 approved — requesting an ungranted scope makes the Instagram login fail.
 
 The Autopilot rule editor always lets you save a keyword flow (message, link, one follow-up).
-Sending is gated on the permission; rules stay as drafts until it is granted. Instagram only
-allows a reply within **24 hours** of the person's last message. See `docs/CRAFT.md`.
+Once it's granted and `INSTAGRAM_REQUEST_MESSAGES=true` (reconnect Instagram after changing it):
+- a comment with the keyword gets a **private reply** (one per comment, within 7 days);
+- a DM with the keyword gets the delivery in that conversation;
+- follow-ups go out only inside Instagram's **24-hour** window and only if the person hasn't replied;
+- Inbox → Messages shows every conversation and lets you reply inside the window.
+
+Without the permission nothing is sent. See `docs/ENGAGEMENT.md`.
 
 ## Bluesky, Mastodon, Telegram, Discord, WordPress, custom website
 No server setup. Users connect from **Accounts** with:
@@ -112,7 +120,10 @@ No server setup. Users connect from **Accounts** with:
 - **Telegram**: bot token from @BotFather + channel (`@name` or `-100…`). The bot must be a channel admin.
 - **Discord**: channel webhook URL (Channel settings → Integrations → Webhooks).
 - **WordPress**: site URL + username + **Application Password** (Users → Profile).
-- **Custom website**: an HTTPS endpoint. FLOWT sends `POST` JSON with headers `X-FLOWT-Timestamp` and `X-FLOWT-Signature: sha256=HMAC(secret, "<timestamp>.<body>")`.
+- **Your website** (any site that isn't WordPress): the site's address, optionally a post link pattern such as `https://you.dev/blog/{slug}`. Accounts → Settings on the card shows two public feeds:
+  - JSON Feed 1.1: `{APP_BASE_URL}/api/public/site/<feedKey>/posts.json` (Next.js, Astro, plain JS; CORS-enabled);
+  - RSS 2.0: `…/rss.xml` (Hugo, Jekyll, Eleventy, feed readers).
+  Images and videos get permanent links while the post stays published. Optional **push**: add an HTTPS endpoint and a secret (16+ characters). FLOWT then sends `POST` JSON (`event, id, slug, title, text, html, excerpt, tags, link, url, media[], publishedAt`) with headers `X-FLOWT-Timestamp` and `X-FLOWT-Signature: sha256=HMAC(secret, "<timestamp>.<body>")`. Reply with `{ "url": "…" }` to tell FLOWT where the post lives.
 
 User-supplied hosts (Mastodon instances, WordPress sites, webhooks, self-hosted Bluesky) must be public HTTPS. Private and loopback addresses are blocked (SSRF protection).
 

@@ -57,7 +57,7 @@ Limits to know: functions run for up to 300 s (Hobby and Pro), so very large vid
 
 ### How customers connect their accounts
 
-You create **one developer app per platform** (once) and put its keys in Vercel. After that every customer just clicks **Connect** and signs in to their own Instagram, LinkedIn, X… account; they never handle API keys. Bluesky, Mastodon, Telegram, Discord, WordPress and Custom website need no keys from you: customers paste an app password, token or URL instead.
+You create **one developer app per platform** (once) and put its keys in Vercel. After that every customer just clicks **Connect** and signs in to their own Instagram, LinkedIn, X… account; they never handle API keys. Bluesky, Mastodon, Telegram, Discord, WordPress and Your website need no keys from you: customers paste an app password, token or URL instead.
 
 ## Production checklist for env
 

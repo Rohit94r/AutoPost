@@ -6,7 +6,7 @@ import { Footer } from "@/components/marketing/Footer";
 
 export const metadata = { title: "Help & privacy" };
 
-const FAQ: [string, React.ReactNode][] = [
+const FAQ: [string, React.ReactNode, string?][] = [
   [
     "How do accounts connect?",
     "Through each platform's official OAuth screen. FLOWT never asks for or sees your social passwords. Tokens are encrypted (AES-256-GCM) on the server and never sent to your browser.",
@@ -22,6 +22,23 @@ const FAQ: [string, React.ReactNode][] = [
   [
     "Does X cost anything?",
     "X's API is pay-per-use for the developer account running this FLOWT instance, and posts containing links cost more. The composer warns you when a link is included.",
+  ],
+  [
+    "Can I post carousels, Stories, Reels and X threads?",
+    "Yes. On Instagram, two or more photos or videos become a carousel (up to 10), one video becomes a Reel, and you can choose Story under the Instagram version. On X, separate posts with a line containing only --- (or click Split into a thread). LinkedIn takes up to 20 photos in one post, and a link becomes a preview card. Instagram, LinkedIn and X can also get a first comment right after the post.",
+  ],
+  [
+    "Can FLOWT send DMs for me?",
+    "Only to people who asked. When someone comments your keyword (for example “guide”) or sends it to you on Instagram, FLOWT can send them what they asked for, once, and one follow-up while Instagram's 24-hour window is open. It never messages people who didn't interact with you. This needs Instagram's messaging permission, and in Draft mode every message waits for your OK in Inbox → Messages.",
+  ],
+  [
+    "How do I put my posts on my own website?",
+    <>
+      Connect <strong>Your website</strong> in Accounts with your site&apos;s address. Open Settings on that card to copy your JSON Feed or RSS link and have your site read it: Next.js, Astro and plain
+      JavaScript use the JSON Feed; Hugo and Jekyll use RSS. To have each post sent to your server instead, add a push endpoint and a signing secret: FLOWT sends <code>POST</code> JSON with{" "}
+      <code>X-FLOWT-Timestamp</code> and <code>X-FLOWT-Signature: sha256=HMAC(secret, &quot;timestamp.body&quot;)</code>.
+    </>,
+    "webhooks",
   ],
   [
     "What happens if one platform fails?",
@@ -72,9 +89,10 @@ export default function HelpPage() {
         </p>
 
         <div className="mt-8 space-y-2.5">
-          {FAQ.map(([q, a]) => (
+          {FAQ.map(([q, a, id]) => (
             <details
               key={q}
+              id={id}
               className="group rounded-2xl border border-border/70 bg-card p-5 shadow-border transition-shadow open:shadow-border-hover"
             >
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[15px] font-medium text-foreground marker:hidden">

@@ -16,8 +16,8 @@ Attribution lives in `NOTICE` and `src/data/craft/LICENSE`.
 | Playbook | Module | What changed |
 |---|---|---|
 | `/ig-reel` | Create · Studio | Hook scorer + beat sheet (wpm, hook window, loop check) |
-| `/ig-carousel` | Create · Studio | Playbook prompt; caption lint on the post copy |
-| `/ig-story` | Create · Studio | Playbook prompt; caption lint |
+| `/ig-carousel` | Create · Studio · **Publish** | Playbook prompt; caption lint; 2–10 files publish as a real carousel |
+| `/ig-story` | Create · Studio · **Publish** | Playbook prompt; "Post as Story" publishes a Story (no caption) |
 | `/ig-caption` | Create · Studio | Caption linter (feed window, hashtags, one ask, links) |
 | `/ig-human` | Cross-cutting | `humanize()` runs on every generated draft and from the Studio button |
 | `/ig-plan` | Plan · Calendar | `POST /api/v1/plan/week` builds a week of drafts with format, job and playbook |
@@ -26,7 +26,7 @@ Attribution lives in `NOTICE` and `src/data/craft/LICENSE`.
 | `/ig-profile` | Grow · Profile audit | 12-part rubric, live followers/posts/last-post from the connected account |
 | `/ig-comment` | Engage · Studio | Manual worksheet: the API cannot read other people's posts |
 | `/ig-reply` | Engage · Inbox/Autopilot | Playbook prompt + deterministic checks on the draft |
-| `/ig-dm` | Engage · Autopilot | Keyword delivery + follow-up stored on the rule; sending needs messaging permission |
+| `/ig-dm` | Engage · Autopilot · Inbox → Messages | Keyword delivery **sent** as a private reply (comment keyword) or DM (DM keyword); follow-ups only inside the 24-hour window and only without a reply; drafts for approval. Needs the messaging permission |
 | `/ig-audit` | Measure · Analytics | Post-mortem: rate by post/format/day/hour, hook bucket vs rate |
 
 Two skills stay manual on purpose: `/ig-comment` and `/ig-viral` need other accounts' content and
@@ -56,8 +56,9 @@ server-side and stores it on `content_items.craft`.
   they are. The upstream data is ~0.56 AUC on hit-vs-miss and ~0.83 on real-vs-deliberately-bad.
 - Instagram's hashtag cap is enforced as **5** (December 2025), not the 30 the platform registry
   records.
-- Instagram DMs require `instagram_business_manage_messages` (App Review, Page-linked account) and
-  can only be sent within 24 hours of the person's last message. Set
-  `INSTAGRAM_REQUEST_MESSAGES=true` only after approval; the rule editor saves flows in the
-  meantime.
+- Instagram DMs require `instagram_business_manage_messages` (App Review). Private replies go to
+  people who commented (once per comment, within 7 days); anything else only within 24 hours of
+  the person's last message. Outreach to people who didn't interact is never sent, as the
+  playbook says. Set `INSTAGRAM_REQUEST_MESSAGES=true` only after approval; until then nothing
+  is sent.
 - Swipe-file rows are hand-captured because no official endpoint returns another account's views.

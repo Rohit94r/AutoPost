@@ -37,7 +37,7 @@ Base path: `/api/v1`. All endpoints require a session cookie (from `/api/auth/*`
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/content` | `q, view(all\|drafts\|published\|templates\|ai\|archived), status, tag, campaign, page, pageSize` |
-| POST | `/content` | `{ title, body, linkUrl?, hashtags[], callToAction?, campaign?, tags[], brandProfileId?, mediaIds[], variants: [{ platform, body, hashtags[], includeMedia }] }` |
+| POST | `/content` | `{ title, body, linkUrl?, hashtags[], callToAction?, campaign?, tags[], brandProfileId?, mediaIds[], variants: [{ platform, body, hashtags[], includeMedia, options? }] }` |
 | GET / PATCH / DELETE | `/content/:id` | DELETE removes drafts; posts with history are archived |
 | POST | `/content/:id/duplicate` · `/unarchive` · `/retry-failed` | |
 
@@ -88,8 +88,17 @@ Base path: `/api/v1`. All endpoints require a session cookie (from `/api/auth/*`
 | POST | `/engagement/:id/suggest` | AI draft + sentiment (nothing posted) |
 | POST | `/engagement/:id/reply` | `{ text }` → posted on the platform now |
 | POST | `/engagement/sync` | sync posts/comments/mentions for every connected account (`?platform=` for one app) |
-| GET / POST | `/autopilot/rules` | list / create (admin) |
+| GET / POST | `/autopilot/rules` | list / create (admin). `delivery: { keyword?, message?, link?, withinHours }` and `followUps: [{ delayHours, text }]` (max 2) turn on keyword DMs |
 | PATCH / DELETE | `/autopilot/rules/:id` | update / delete (admin) |
+
+### Messages (Instagram DMs)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/messages` | conversations (latest message per person) with `windowOpenUntil` and `drafts`, plus `counts` |
+| GET | `/messages/thread?accountId&contact` | one conversation, oldest first, with `windowOpenUntil` and `account.canSend` |
+| POST | `/messages` | `{ accountId, contactExternalId, text }`: manual reply. 409 outside Instagram's 24-hour window; 422 without the messaging permission |
+| POST | `/messages/:id` | approve and send a drafted keyword delivery |
+| DELETE | `/messages/:id` | discard a draft or cancel a pending follow-up |
 
 ### More AI
 | Method | Path | Body |
@@ -103,9 +112,13 @@ Base path: `/api/v1`. All endpoints require a session cookie (from `/api/auth/*`
 | POST | `/social-accounts/:platform/credentials` | `{ values }` for bluesky, mastodon, telegram, discord, wordpress, webhook |
 | PATCH | `/social-accounts/:id/settings` | `{ subreddit?, boardId?, privacy?, tiktokPrivacy? }` |
 
+`webhook` ("Your website") takes `{ siteUrl?, postUrlTemplate?, url?, secret? }`: at least a site address or a push endpoint; `secret` (16+ characters) is required with an endpoint. Every website connection gets a public feed (see Public).
+
 ### Webhooks (called by platforms)
 | Method | Path | Notes |
 |---|---|---|
+| GET | `/api/webhooks/instagram` | Meta verification: echoes `hub.challenge` when `hub.verify_token` = `META_WEBHOOK_VERIFY_TOKEN` |
+| POST | `/api/webhooks/instagram` | comments and messages; `X-Hub-Signature-256` checked against `META_APP_SECRET` / `INSTAGRAM_APP_SECRET`. Stored before the 200; DMs and autopilot run after it |
 | POST | `/api/webhooks/meta/deauthorize` | Meta `signed_request` (HMAC-verified) |
 | POST | `/api/webhooks/meta/data-deletion` | returns `{ url, confirmation_code }` |
 
@@ -129,3 +142,9 @@ Base path: `/api/v1`. All endpoints require a session cookie (from `/api/auth/*`
 |---|---|---|
 | GET | `/api/health` | `{ status, checks: { database, redis } }` |
 | GET | `/api/public-media?key&exp&sig` | HMAC-signed, expiring media URL for platforms (local storage driver) |
+| GET | `/api/public/site/:feedKey/posts.json[?limit]` | JSON Feed 1.1 of a website connection (CORS `*`). Items carry `title, content_html, content_text, summary, image, date_published, tags, attachments` and `_flowt: { slug, media[] }` |
+| GET | `/api/public/site/:feedKey/rss.xml[?limit]` | the same as RSS 2.0 |
+| GET | `/api/public/site/:feedKey/media/:mediaId` | permanent media link, only for files of posts published to that feed |
+
+### Variant options
+`options` on a platform version: `igFormat` (`auto | feed | reel | story`, Instagram), `firstComment` (Instagram, LinkedIn; a reply on X), `title` (WordPress, Your website). X threads need no option: separate posts with a line containing only `---`. A published job whose first comment or later thread posts failed has `lastErrorCode = published_with_warnings`; it is never retried.

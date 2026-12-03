@@ -31,7 +31,7 @@ const signIn = (site: string, domain: string, extra: { title: string; detail: st
 
 export const CONNECT_GUIDES: Record<Platform, ConnectGuide> = {
   linkedin: {
-    what: "Publish posts with text, photos or a video to your LinkedIn profile, straight from Create post.",
+    what: "Publish posts with text, up to 20 photos, a video or a link card to your LinkedIn profile, with an optional first comment, straight from Create post.",
     need: ["A LinkedIn account you can sign in to"],
     steps: signIn("LinkedIn", "linkedin.com"),
     permissions: "FLOWT can see your name and photo and publish the posts you create here. It can't read your messages or change your profile.",
@@ -42,14 +42,14 @@ export const CONNECT_GUIDES: Record<Platform, ConnectGuide> = {
     ],
   },
   instagram: {
-    what: "Publish photos and Reels to Instagram, see likes and comments, and reply to comments from the Inbox.",
+    what: "Publish photos, carousels (up to 10), Reels and Stories to Instagram, add a first comment, reply to comments from the Inbox, and send people who comment your keyword what they asked for by DM.",
     need: [
       "An Instagram Business or Creator account. Instagram doesn't let apps post to personal accounts.",
       "Switching is free and takes a minute: Instagram app → your profile → ☰ → Settings → Account type and tools → Switch to professional account.",
     ],
     steps: signIn("Instagram", "instagram.com"),
-    permissions: "FLOWT can publish the posts you create here, read comments on your posts so you can answer them, and read basic insights like likes and reach. It can't read your direct messages.",
-    after: "Every Instagram post needs a photo or video: add one in the Media section of Create post. Captions can't have clickable links.",
+    permissions: "FLOWT can publish the posts you create here, read comments on your posts so you can answer them, and read basic insights like likes and reach. If keyword DMs are enabled, it can also message people who commented or messaged you first.",
+    after: "Every Instagram post needs a photo or video: add one in the Media section of Create post. Two or more files make a carousel; choose Reel or Story under the Instagram version. Captions can't have clickable links, so put links in your bio or a keyword DM.",
     trouble: [
       { q: "Instagram says my account isn't eligible", a: "Switch to a Business or Creator account (see above), then click Connect again." },
       { q: "The wrong Instagram account was connected", a: "Log out of Instagram in this browser, then click Connect and sign in to the right account." },
@@ -73,11 +73,11 @@ export const CONNECT_GUIDES: Record<Platform, ConnectGuide> = {
     trouble: [{ q: "It asks me to log in to Instagram", a: "That's normal: Threads uses your Instagram login." }],
   },
   x: {
-    what: "Post to X (text, up to 4 photos or a video) and answer people who mention you.",
+    what: "Post to X (text, up to 4 photos or a video, or a whole thread) and answer people who mention you.",
     need: ["An X account"],
     steps: signIn("X", "x.com"),
     permissions: "FLOWT can post for you and read posts that mention you. It can't read your direct messages or change your password.",
-    after: "The counter in Create post shows how much of X's character limit is left.",
+    after: "The counter in Create post shows how much of X's character limit is left. Too long? Click Split into a thread under the X version.",
     trouble: [{ q: "X shows “Something went wrong”", a: "Wait a minute and click Connect again. If it keeps happening, sign out of X in this browser first." }],
     note: "X only lets apps reply to posts that mention or quote you.",
   },
@@ -176,16 +176,19 @@ export const CONNECT_GUIDES: Record<Platform, ConnectGuide> = {
     trouble: [{ q: "I don't see Application Passwords", a: "Your site needs HTTPS, and some security plugins hide the option. Check the plugin's settings or ask your web host." }],
   },
   webhook: {
-    what: "Send each post to your own website or an automation tool (Zapier, Make, n8n) as JSON.",
-    need: ["An HTTPS address that accepts POST requests", "A signing secret you choose (16+ characters)"],
+    what: "Publish to your own website (Next.js, Astro, Hugo, plain HTML…), no WordPress needed. Your site reads your posts from a feed, or FLOWT sends each one to your server.",
+    need: ["Your website's address", "Optional: an HTTPS address on your server that accepts POST requests, and a signing secret you choose (16+ characters)"],
     steps: [
-      { title: "Choose a secret", detail: "Make up a long random value and save it on your server. It proves that requests really come from FLOWT." },
-      { title: "Connect in FLOWT", detail: "Click Connect and enter your address and the same secret. FLOWT sends a test message, which must get a 2xx reply." },
-      { title: "Check the signature", detail: "Every request carries X-FLOWT-Timestamp and X-FLOWT-Signature: sha256 HMAC of “timestamp.body” with your secret." },
+      { title: "Connect in FLOWT", detail: "Click Connect and enter your website's address. Add a post link pattern such as https://yourname.dev/blog/{slug} so FLOWT links to each post." },
+      { title: "Copy your feed link", detail: "Open Settings on the website card. Copy the JSON Feed link (or RSS for Hugo/Jekyll) and have your site fetch it at build time or in the browser." },
+      { title: "Optional: get pushes", detail: "Want posts sent to your server the moment they publish? Reconnect with a push endpoint and a secret. Each request carries X-FLOWT-Timestamp and X-FLOWT-Signature (sha256 HMAC of “timestamp.body” with your secret)." },
     ],
-    permissions: "FLOWT only sends posts you publish to this address.",
-    after: "Each published post arrives as one JSON request with its text, link and media URLs.",
-    trouble: [{ q: "“Your endpoint rejected the post”", a: "Your address must answer with a 2xx status. Check your server's logs." }],
+    permissions: "FLOWT only shares posts you publish to this website. The feed link is public like any blog feed.",
+    after: "Pick Your website in Create post and give the post a title. It appears in the feed within a minute, with permanent links to its images.",
+    trouble: [
+      { q: "“Your endpoint rejected the post”", a: "Your address must answer with a 2xx status. Check your server's logs, or leave the endpoint empty and use the feed." },
+      { q: "My site doesn't show the new post", a: "Static sites only read the feed when they rebuild. Rebuild, or fetch the feed in the browser instead." },
+    ],
   },
 };
 
@@ -203,9 +206,15 @@ export const SERVER_GUIDES: Partial<Record<Platform, ServerGuide>> = {
     steps: ["Create an app (it must be linked to a LinkedIn Page).", "Products: add Sign In with LinkedIn using OpenID Connect and Share on LinkedIn.", "Auth tab: add the redirect URL below, then copy the Client ID and Client Secret."],
   },
   instagram: {
-    envKeys: ["INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET"],
+    envKeys: ["INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET", "META_WEBHOOK_VERIFY_TOKEN", "META_APP_SECRET", "INSTAGRAM_REQUEST_MESSAGES"],
     portal: "https://developers.facebook.com/apps",
-    steps: ["Create a Business app and add the Instagram product → API setup with Instagram login.", "Add the redirect URL below, plus the deauthorize and data-deletion callbacks.", "Copy the Instagram app ID and secret. Add testers until App Review approves the app."],
+    steps: [
+      "Create a Business app and add the Instagram product → API setup with Instagram login.",
+      "Add the redirect URL below, plus the deauthorize and data-deletion callbacks.",
+      "Copy the Instagram app ID and secret. Add testers until App Review approves the app.",
+      "Real-time comments and DMs: Instagram → Webhooks → callback {APP_BASE_URL}/api/webhooks/instagram, verify token = META_WEBHOOK_VERIFY_TOKEN, subscribe to comments and messages. Set META_APP_SECRET if the app secret differs from the Instagram one.",
+      "Keyword DMs: request instagram_business_manage_messages in App Review, then set INSTAGRAM_REQUEST_MESSAGES=true and reconnect.",
+    ],
   },
   facebook: {
     envKeys: ["FACEBOOK_APP_ID", "FACEBOOK_APP_SECRET"],

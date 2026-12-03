@@ -3,16 +3,31 @@
 ## How data flows
 
 ```
-worker (every 5 min)
+worker or scheduler (every 5 min)
   └─ syncDueAccounts: each connected account whose last sync is older than ENGAGEMENT_SYNC_MINUTES
        ├─ fetchRecentPosts   → published_posts (source=imported)    [platforms with importPosts]
        ├─ fetchComments      → engagement_items (per post, last 14 days)
        └─ fetchMentions      → engagement_items (kind=mention)
+       └─ new Instagram comments → keyword deliveries (private replies, see below)
   └─ runAutopilot: enabled rules × new items (last 3 days)
        └─ draftReply (AI) → classify → reply via adapter, or save a draft for review
+  └─ sendDueFollowUps: DM follow-ups whose time has come (window and no-reply checks)
 ```
 
 Items are unique per `(social_account_id, external_id)`, so repeated syncs never duplicate them. Comments written by the account itself are stored with `status=own` and hidden.
+
+### Instagram in real time
+
+With the webhook set up (`META_WEBHOOK_VERIFY_TOKEN`, callback `/api/webhooks/instagram`, fields `comments` and `messages`), Instagram pushes events instead of waiting for the next sync:
+
+```
+POST /api/webhooks/instagram  (X-Hub-Signature-256 verified)
+  ├─ comments → engagement_items (same rows as the sync; duplicates ignored)
+  ├─ messages → direct_messages (echoes of our own sends are stored as outgoing)
+  └─ after the 200: keyword deliveries (DMs), then runAutopilot
+```
+
+Accounts subscribe themselves (`POST /me/subscribed_apps`) when they connect. Without the webhook, comments still arrive through the sync and keyword comments still get their DM; incoming DMs need the webhook.
 
 ## Inbox → Comments (`/inbox`)
 
@@ -39,6 +54,25 @@ Safety rules applied to every rule:
 - previous replies are passed to the AI so wording doesn't repeat;
 - replies are trimmed to each platform's limit;
 - if the platform rejects a reply (for example X's mention-only rule), the item goes to review with the reason.
+
+## Keyword DMs (Instagram, `delivery` on an Autopilot rule)
+
+Following the ig-dm playbook: only people who moved first, the thing in message one, and no outreach.
+
+| Trigger | What's sent | Instagram rule |
+|---|---|---|
+| Someone **comments** the keyword on your post | A **private reply** to that comment | Once per comment, within 7 days |
+| Someone **messages** the keyword | A DM in that conversation | Within 24 hours of their message |
+| A rule's **follow-up** (max 2) | Another DM after `delayHours` | Only if they messaged in the last 24 hours **and** haven't replied since the delivery; otherwise cancelled with the reason |
+
+- Keywords match whole words in any case (`guide` matches “Guide please!”, not “guidelines”). Empty DM keyword: the rule's comment keywords.
+- `{name}` becomes their handle; `{link}` places the link (otherwise it's added at the end).
+- **Draft** rules (and anything over the daily limit) are stored as drafts. Approve or discard them in **Inbox → Messages**; a draft that outlives Instagram's window is cancelled, never sent late.
+- Sending needs `instagram_business_manage_messages` (App Review) and `INSTAGRAM_REQUEST_MESSAGES=true`. Without it nothing is sent.
+
+## Inbox → Messages (`/inbox?tab=messages`)
+
+Every Instagram conversation: incoming DMs, keyword deliveries, private replies, follow-ups (with their due time, or why they were cancelled) and drafts. You can reply by hand while the 24-hour window is open; after that, reply in the Instagram app.
 
 ## App pages (sidebar → Apps ▾ → `/channels/<platform>`)
 

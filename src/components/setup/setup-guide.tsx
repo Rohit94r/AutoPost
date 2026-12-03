@@ -385,7 +385,7 @@ function ServerSetup({ checks, baseUrl, platforms, skipped, busy, onSkip, onUnsk
 
           <div className="rounded-xl bg-black/20 p-3">
             <p className="text-sm font-medium text-white">Platform developer apps</p>
-            <p className="text-xs text-fog">Each sign-in platform needs a developer app with this exact redirect URL. Bluesky, Mastodon, Telegram, Discord, WordPress and Custom website need no server setup.</p>
+            <p className="text-xs text-fog">Each sign-in platform needs a developer app with this exact redirect URL. Bluesky, Mastodon, Telegram, Discord, WordPress and Your website need no server setup.</p>
             <ul className="mt-3 space-y-2">
               {platforms
                 .filter((x) => SERVER_GUIDES[x.platform] && isFocusPlatform(x.platform))

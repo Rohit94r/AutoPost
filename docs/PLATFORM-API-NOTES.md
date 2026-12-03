@@ -70,3 +70,16 @@ Items marked *unverified* were not confirmed in official docs; the code treats t
 - **X engagement**: since **2026-02-23** self-serve API replies only work when the original author mentioned or quoted you. Mentions `GET /2/users/:id/mentions`; conversation search covers 7 days. Reads are billed.
 - **LinkedIn comments**: `/rest/socialActions/{urn}/comments` (Community Management API); member post reading is restricted.
 - **Gemini images**: Imagen is shut down. Use `gemini-3.1-flash-image` (or `gemini-3-pro-image`) with `generateContent` + `responseModalities: ["IMAGE"]`.
+
+## Third round (2026-12-03): formats, first comments, DMs, website feed
+
+- **Instagram carousel**: one container per file with `is_carousel_item=true` (`image_url`, or `media_type=VIDEO` + `video_url`), wait for each to finish, then `media_type=CAROUSEL` + `children=<ids>` + `caption` → publish. Up to 10 files; counts as one post against the quota.
+- **Instagram Stories**: `media_type=STORIES` + `image_url` or `video_url`; no caption; stories can't take comments.
+- **Instagram first comment**: `POST /{media_id}/comments?message=` (needs `instagram_business_manage_comments`).
+- **Instagram webhooks** (Instagram Login): verification GET with `hub.mode/hub.verify_token/hub.challenge`; deliveries signed `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the app secret). `entry.id` = the professional account id (`user_id`). Fields used: `comments` (`value.id, text, from{id,username}, media{id}, parent_id`) and `messages` (`entry.messaging[]`: `sender, recipient, timestamp, message{mid,text,is_echo}`). Accounts subscribe with `POST /me/subscribed_apps?subscribed_fields=comments,messages`.
+- **Instagram messaging** (`instagram_business_manage_messages`): `POST /{ig_id}/messages` with `{recipient:{id}}` inside 24 h of the person's last message, or `{recipient:{comment_id}}` for one private reply per comment within 7 days. The response's `recipient_id` is the person's messaging id. Outside the window: error subcode 2534022. *Unverified*: whether every professional account needs a linked Page for messaging under Instagram Login; the code treats a refusal as a permission error.
+- **LinkedIn multi-image**: `content.multiImage.images[{id, altText}]` (2–20 images, each uploaded via the Images API).
+- **LinkedIn link card**: `content.article{source, title, description?, thumbnail?}`. The Posts API doesn't scrape links, so FLOWT reads the page's Open Graph tags itself (SSRF-checked, ≤ 3 redirects, 512 KB) and uploads `og:image` as the thumbnail.
+- **LinkedIn first comment**: `POST /rest/socialActions/{postUrn}/comments` `{actor, object, message{text}}` with `w_member_social`. *Unverified* for every app tier; a failure is reported as a warning on the published post.
+- **X threads / first reply**: each later post is `POST /2/tweets` with `reply.in_reply_to_tweet_id` = the previous post. Replies to your own posts aren't affected by the Feb 2026 mention-only rule.
+- Anything that fails after the main post is live (first comment, later thread posts) is a **warning** on a published job (`published_with_warnings`), never a retry, so nothing is double-posted.
