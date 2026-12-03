@@ -78,6 +78,10 @@ const schema = z.object({
   // Request instagram_business_manage_messages. Off by default: Meta requires App Review and a
   // Page-linked professional account, so asking for it before approval makes login fail.
   INSTAGRAM_REQUEST_MESSAGES: bool(false),
+  // Real-time Instagram webhooks (comments, messages): the verify token you enter in the Meta app,
+  // and the Meta app secret that signs deliveries (if it differs from INSTAGRAM_APP_SECRET).
+  META_WEBHOOK_VERIFY_TOKEN: optional,
+  META_APP_SECRET: optional,
 
   FACEBOOK_APP_ID: optional,
   FACEBOOK_APP_SECRET: optional,

@@ -193,6 +193,24 @@ export async function serverChecks(): Promise<ServerCheck[]> {
       envKeys: ["RESEND_API_KEY", "EMAIL_FROM"],
     },
     {
+      id: "instagram-realtime",
+      label: "Instagram real-time comments and keyword DMs",
+      required: false,
+      ok: Boolean(e.META_WEBHOOK_VERIFY_TOKEN && e.INSTAGRAM_REQUEST_MESSAGES),
+      detail: !e.META_WEBHOOK_VERIFY_TOKEN
+        ? "Without the webhook, Instagram comments arrive with the regular sync (every few minutes) and incoming DMs can't be received."
+        : !e.INSTAGRAM_REQUEST_MESSAGES
+          ? "Comments arrive in real time. Keyword DMs stay as drafts until Meta approves instagram_business_manage_messages and INSTAGRAM_REQUEST_MESSAGES=true."
+          : "Comments and DMs arrive in real time, and keyword DMs are sent automatically.",
+      steps: [
+        "Make up a long random value and set it as META_WEBHOOK_VERIFY_TOKEN. Redeploy.",
+        `In the Meta app: Instagram → Webhooks → Callback URL ${base}/api/webhooks/instagram, Verify token = that value. Subscribe to comments and messages.`,
+        "If the Meta app secret (App settings → Basic) differs from INSTAGRAM_APP_SECRET, set it as META_APP_SECRET.",
+        "For DMs: request instagram_business_manage_messages in App Review. Once approved, set INSTAGRAM_REQUEST_MESSAGES=true and reconnect Instagram.",
+      ],
+      envKeys: ["META_WEBHOOK_VERIFY_TOKEN", "META_APP_SECRET", "INSTAGRAM_REQUEST_MESSAGES"],
+    },
+    {
       id: "redis",
       label: "Shared rate limits (Redis)",
       required: false,

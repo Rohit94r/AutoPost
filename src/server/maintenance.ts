@@ -7,6 +7,7 @@ import { purgeExpiredDocumentFiles } from "@/server/documents/service";
 import { archiveStaleItems, runAutopilot, syncDueAccounts } from "@/server/engagement/service";
 import { purgeOldIdempotencyKeys } from "@/server/http/idempotency";
 import { logger } from "@/server/logger";
+import { sendDueFollowUps } from "@/server/messaging/service";
 import { notify } from "@/server/notifications/service";
 import { markAccount, purgeExpiredStates, refreshAccount } from "@/server/oauth/service";
 import { failStuckJobs, recoverDueJobs } from "@/server/publishing/executor";
@@ -83,11 +84,12 @@ export async function scheduleReminders(now = new Date()) {
   return soon.length;
 }
 
-/** Every few minutes: pull comments/mentions, then let autopilot rules answer or draft. */
+/** Every few minutes: pull comments/mentions, let autopilot rules answer or draft, send due DM follow-ups. */
 export async function engagement() {
   const sync = await syncDueAccounts();
   const autopilot = await runAutopilot();
-  return { ...sync, ...autopilot };
+  const followUps = await sendDueFollowUps();
+  return { ...sync, ...autopilot, followUps };
 }
 
 /** Every few hours: retention + housekeeping. */

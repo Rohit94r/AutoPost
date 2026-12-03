@@ -10,6 +10,7 @@ import { autoReplyRules, engagementItems, publishedPosts, socialAccounts } from 
 import { env } from "@/server/env";
 import { AppError, badRequest, conflict, notFound } from "@/server/errors";
 import { logger } from "@/server/logger";
+import { deliverForComments } from "@/server/messaging/service";
 import { notify } from "@/server/notifications/service";
 import { getAccessToken } from "@/server/oauth/service";
 import { getAdapter } from "@/server/platforms/registry";
@@ -31,8 +32,9 @@ export function engagementEnabled(platform: Platform) {
 
 /* ─────────────────────────────── Sync ─────────────────────────────── */
 
-async function upsertItems(account: AccountRow, items: EngagementInput[], postId: string | null) {
-  if (!items.length) return 0;
+/** Store comments/mentions (idempotent). Returns the rows that were new. */
+export async function storeEngagement(account: AccountRow, items: EngagementInput[], postId: string | null): Promise<ItemRow[]> {
+  if (!items.length) return [];
   const rows = items.map((i) => ({
     workspaceId: account.workspaceId,
     socialAccountId: account.id,
@@ -53,7 +55,19 @@ async function upsertItems(account: AccountRow, items: EngagementInput[], postId
     status: i.isOwn ? "own" : "new",
     occurredAt: i.occurredAt,
   }));
-  const inserted = await db.insert(engagementItems).values(rows).onConflictDoNothing().returning({ id: engagementItems.id });
+  return db.insert(engagementItems).values(rows).onConflictDoNothing().returning();
+}
+
+/** Store, then run the keyword → DM deliveries (Instagram private replies) on what was new. */
+async function upsertItems(account: AccountRow, items: EngagementInput[], postId: string | null) {
+  const inserted = await storeEngagement(account, items, postId);
+  if (inserted.length) {
+    try {
+      await deliverForComments(account, inserted);
+    } catch (err) {
+      logger.warn({ err, accountId: account.id }, "comment DM delivery failed");
+    }
+  }
   return inserted.length;
 }
 

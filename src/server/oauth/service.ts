@@ -82,7 +82,29 @@ export async function completeConnect(input: { platform: Platform; state: string
   });
   const profiles = await adapter.fetchAccounts(tokens);
   const accounts = await storeConnectedAccounts({ workspaceId: stateRow.workspaceId, userId: input.userId, platform: input.platform, tokens, profiles, req: input.req, correlationId: input.correlationId });
+  await enableRealtime(input.platform, tokens.accessToken, accounts);
   return { workspaceId: stateRow.workspaceId, returnTo: stateRow.returnTo ?? "/accounts", accounts };
+}
+
+/**
+ * Real-time events (Instagram webhooks for comments and DMs) are switched on per account after it
+ * connects. Best effort: without them, comments still arrive through the regular sync.
+ */
+async function enableRealtime(platform: Platform, accessToken: string, accounts: { id: string; status: string }[]) {
+  const adapter = getAdapter(platform);
+  if (!adapter.subscribeRealtime || !env().META_WEBHOOK_VERIFY_TOKEN) return;
+  for (const a of accounts) {
+    if (a.status !== "connected") continue;
+    const [row] = await db.select().from(socialAccounts).where(eq(socialAccounts.id, a.id));
+    if (!row) continue;
+    const ok = await adapter
+      .subscribeRealtime({ accessToken, account: { externalAccountId: row.externalAccountId, accountType: row.accountType, username: row.username, metadata: row.metadata } })
+      .catch(() => false);
+    await db
+      .update(socialAccounts)
+      .set({ metadata: sql`${socialAccounts.metadata} || ${JSON.stringify({ realtime: ok, realtimeCheckedAt: new Date().toISOString() })}::jsonb` })
+      .where(eq(socialAccounts.id, a.id));
+  }
 }
 
 /**
