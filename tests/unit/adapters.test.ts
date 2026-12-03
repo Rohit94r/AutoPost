@@ -101,7 +101,7 @@ describe("Instagram adapter", () => {
       (c) => (c.url.includes("/media9?fields=permalink") ? json({ permalink: "https://www.instagram.com/p/abc/" }) : undefined),
     ]);
     const res = await new InstagramAdapter().publish({ accessToken: "t", account: igAccount, text: "Caption", media: [image()] });
-    expect(res).toEqual({ externalPostId: "media9", url: "https://www.instagram.com/p/abc/" });
+    expect(res).toEqual({ externalPostId: "media9", url: "https://www.instagram.com/p/abc/", warnings: [] });
     const body = calls.find((c) => c.url.endsWith("/1789/media"))!.init.body as URLSearchParams;
     expect(body.get("image_url")).toBe("https://media.example.test/m1.jpg");
     expect(calls[0]!.url).toContain("/v26.0/");

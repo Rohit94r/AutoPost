@@ -1,4 +1,5 @@
 import "server-only";
+import { MAX_THREAD_POSTS, splitThread } from "@/lib/platforms";
 import { env } from "@/server/env";
 import { errorFromStatus, expiresAtFrom, platformFetch, readJson, retryAfterFrom, sleep } from "./http";
 import { PlatformError, type AccountStats, type ConnectedProfile, type EngagementInput, type MetricValue, type PlatformAdapter, type PublishInput, type PublishResult, type RemotePost, type ReplyInput, type TokenSet } from "./types";
@@ -182,28 +183,58 @@ export class XAdapter implements PlatformAdapter {
     return id;
   }
 
-  async publish(input: PublishInput): Promise<PublishResult> {
-    if (input.media.length > 4) throw new PlatformError("validation", "X allows up to 4 media items.");
-    if (input.media.some((m) => m.kind === "video") && input.media.length > 1) {
-      throw new PlatformError("validation", "X allows one video per post (without other media).");
-    }
-    const mediaIds: string[] = [];
-    for (const m of input.media) mediaIds.push(await this.uploadMedia(input.accessToken, m, input.signal));
-    const body: Record<string, unknown> = { text: input.text };
-    if (mediaIds.length) body.media = { media_ids: mediaIds };
+  private async createPost(token: string, body: Record<string, unknown>) {
     const res = await platformFetch(
       `${API}/tweets`,
-      { method: "POST", headers: { Authorization: `Bearer ${input.accessToken}`, "Content-Type": "application/json" }, body: JSON.stringify(body) },
+      { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) },
       { ambiguous: true, timeoutMs: 60_000 },
     );
     if (!res.ok) await this.fail(res);
     const { data } = (await readJson(res)) as { data?: { id?: string } };
     if (!data?.id) throw new PlatformError("ambiguous", "X did not return a post id. Check your profile before retrying.");
+    return { id: data.id, requestId: res.headers.get("x-transaction-id") };
+  }
+
+  /**
+   * One post, or a thread when the text has "---" separator lines: media go on the first post and
+   * every later post replies to the one before it. An optional first comment replies to the last.
+   */
+  async publish(input: PublishInput): Promise<PublishResult> {
+    if (input.media.length > 4) throw new PlatformError("validation", "X allows up to 4 media items.");
+    if (input.media.some((m) => m.kind === "video") && input.media.length > 1) {
+      throw new PlatformError("validation", "X allows one video per post (without other media).");
+    }
+    const parts = splitThread(input.text);
+    if (parts.length > MAX_THREAD_POSTS) throw new PlatformError("validation", `X threads here are limited to ${MAX_THREAD_POSTS} posts.`);
+    const mediaIds: string[] = [];
+    for (const m of input.media) mediaIds.push(await this.uploadMedia(input.accessToken, m, input.signal));
+    const body: Record<string, unknown> = { text: parts[0] };
+    if (mediaIds.length) body.media = { media_ids: mediaIds };
+    const first = await this.createPost(input.accessToken, body);
+
+    // The first post is live: later failures become warnings so a retry never double-posts.
+    const warnings: string[] = [];
+    let last = first.id;
+    const rest = [...parts.slice(1), ...(input.options?.firstComment?.trim() ? [input.options.firstComment.trim()] : [])];
+    for (let i = 0; i < rest.length; i++) {
+      try {
+        last = (await this.createPost(input.accessToken, { text: rest[i], reply: { in_reply_to_tweet_id: last } })).id;
+      } catch (err) {
+        const isComment = i >= parts.length - 1;
+        warnings.push(
+          isComment
+            ? `The first reply wasn't posted: ${(err as Error).message}`
+            : `The thread stopped after post ${i + 1} of ${parts.length}: ${(err as Error).message} Post the rest by hand.`,
+        );
+        break;
+      }
+    }
     const handle = input.account.username;
     return {
-      externalPostId: data.id,
-      url: handle ? `https://x.com/${handle}/status/${data.id}` : `https://x.com/i/web/status/${data.id}`,
-      platformRequestId: res.headers.get("x-transaction-id"),
+      externalPostId: first.id,
+      url: handle ? `https://x.com/${handle}/status/${first.id}` : `https://x.com/i/web/status/${first.id}`,
+      platformRequestId: first.requestId,
+      warnings,
     };
   }
 

@@ -126,13 +126,27 @@ export interface CallOptions {
   ambiguous?: boolean;
   /** The host was supplied by the user: validate it resolves to a public address instead of the allow-list. */
   userHost?: boolean;
+  /** userHost only: follow up to this many redirects, re-checking every hop (default: none). */
+  maxRedirects?: number;
 }
 
 export async function platformFetch(url: string, init: RequestInit, opts: CallOptions = {}): Promise<Response> {
   if (opts.userHost) await assertPublicHttpsUrl(url);
   else assertAllowedUrl(url);
   try {
-    return await fetchImpl(url, { ...init, redirect: "error", signal: init.signal ?? AbortSignal.timeout(opts.timeoutMs ?? 30_000) });
+    const signal = init.signal ?? AbortSignal.timeout(opts.timeoutMs ?? 30_000);
+    if (opts.userHost && opts.maxRedirects) {
+      let current = url;
+      for (let hop = 0; ; hop++) {
+        const res = await fetchImpl(current, { ...init, redirect: "manual", signal });
+        const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+        if (!location) return res;
+        if (hop >= opts.maxRedirects) throw new PlatformError("validation", "Too many redirects.");
+        current = new URL(location, current).toString();
+        await assertPublicHttpsUrl(current);
+      }
+    }
+    return await fetchImpl(url, { ...init, redirect: "error", signal });
   } catch (err) {
     if (err instanceof PlatformError) throw err;
     const msg = (err as Error)?.name === "TimeoutError" ? "The platform did not respond in time." : "Could not reach the platform.";

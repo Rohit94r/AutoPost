@@ -1,7 +1,8 @@
 import "server-only";
 import { env } from "@/server/env";
 import { errorFromStatus, expiresAtFrom, platformFetch, readJson, sleep } from "./http";
-import { PlatformError, type AccountStats, type ConnectedProfile, type EngagementInput, type MetricValue, type PlatformAdapter, type PublishInput, type PublishResult, type RemotePost, type ReplyInput, type TokenSet } from "./types";
+import { resolveIgFormat } from "@/lib/platforms";
+import { PlatformError, type AccountStats, type ConnectedProfile, type EngagementInput, type MessageRecipient, type MetricValue, type PlatformAdapter, type PublishInput, type PublishResult, type RemotePost, type ReplyInput, type TokenSet } from "./types";
 
 /**
  * Instagram adapter — Instagram API with Instagram Login (professional accounts only).
@@ -172,12 +173,47 @@ export class InstagramAdapter implements PlatformAdapter {
     return d ? { used: d.quota_usage ?? 0, total: d.config?.quota_total ?? null } : null;
   }
 
+  private async createContainer(token: string, igId: string, params: Record<string, string>, signal?: AbortSignal): Promise<string> {
+    const res = await platformFetch(`${this.base}/${igId}/media`, {
+      method: "POST",
+      headers: { ...this.auth(token), "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(params),
+      signal,
+    });
+    if (!res.ok) await this.fail(res);
+    const { id } = (await readJson(res)) as { id?: string };
+    if (!id) throw new PlatformError("media", "Instagram did not return a media container id.");
+    return id;
+  }
+
+  /** Poll a container until Instagram has processed it. */
+  private async waitForContainer(token: string, containerId: string, video: boolean, signal?: AbortSignal) {
+    const maxPolls = video ? 60 : 24;
+    const interval = video ? 10_000 : 3_000;
+    for (let i = 0; ; i++) {
+      const st = await platformFetch(`${this.base}/${containerId}?fields=status_code,status`, { headers: this.auth(token), signal });
+      if (!st.ok) await this.fail(st);
+      const s = (await readJson(st)) as { status_code?: string; status?: string };
+      if (s.status_code === "FINISHED") return;
+      if (s.status_code === "PUBLISHED") throw new PlatformError("ambiguous", "This Instagram container was already published. Check your profile.");
+      if (s.status_code === "ERROR" || s.status_code === "EXPIRED") {
+        throw new PlatformError("media", `Instagram could not process the media (${s.status ?? s.status_code}). Check the format requirements and that the media URL is publicly reachable.`);
+      }
+      if (i >= maxPolls) throw new PlatformError("transient", "Instagram is still processing the media. Will retry.");
+      await sleep(interval, signal);
+    }
+  }
+
   async publish(input: PublishInput): Promise<PublishResult> {
     const igId = input.account.externalAccountId;
     const token = input.accessToken;
-    if (input.media.length !== 1) throw new PlatformError("validation", "Instagram posts need exactly one image or video here.");
-    const media = input.media[0]!;
-    if (media.kind === "image" && media.mimeType !== "image/jpeg") {
+    const media = input.media;
+    const format = resolveIgFormat(input.options?.igFormat, media);
+    if (!media.length) throw new PlatformError("validation", "Instagram posts need a photo or video.");
+    if (format === "story" && media.length !== 1) throw new PlatformError("validation", "An Instagram Story takes exactly one photo or video.");
+    if (format === "carousel" && media.length > 10) throw new PlatformError("validation", "An Instagram carousel holds up to 10 photos or videos.");
+    if (input.options?.igFormat === "reel" && (media.length !== 1 || media[0]!.kind !== "video")) throw new PlatformError("validation", "An Instagram Reel needs exactly one video.");
+    if (media.some((m) => m.kind === "image" && m.mimeType !== "image/jpeg")) {
       throw new PlatformError("validation", "Instagram only accepts JPEG images for API publishing.");
     }
 
@@ -186,40 +222,44 @@ export class InstagramAdapter implements PlatformAdapter {
       throw new PlatformError("rate_limit", `Instagram's daily publishing limit (${quota.total} posts / 24h) is reached.`, { retryAfterSec: 3600 });
     }
 
-    const mediaUrl = await media.publicUrl(media.kind === "video" ? 6 * 3600 : 3600);
-    const params = new URLSearchParams({ caption: input.text });
-    if (media.kind === "image") {
-      params.set("image_url", mediaUrl);
-      if (media.altText) params.set("alt_text", media.altText.slice(0, 1000));
-    } else {
-      params.set("media_type", "REELS");
-      params.set("video_url", mediaUrl);
-      params.set("share_to_feed", "true");
-    }
-    const create = await platformFetch(`${this.base}/${igId}/media`, {
-      method: "POST",
-      headers: { ...this.auth(token), "Content-Type": "application/x-www-form-urlencoded" },
-      body: params,
-    });
-    if (!create.ok) await this.fail(create);
-    const { id: containerId } = (await readJson(create)) as { id?: string };
-    if (!containerId) throw new PlatformError("media", "Instagram did not return a media container id.");
-
-    // Wait for the container to finish processing.
-    const maxPolls = media.kind === "video" ? 60 : 24;
-    const interval = media.kind === "video" ? 10_000 : 5_000;
-    for (let i = 0; ; i++) {
-      const st = await platformFetch(`${this.base}/${containerId}?fields=status_code,status`, { headers: this.auth(token) });
-      if (!st.ok) await this.fail(st);
-      const s = (await readJson(st)) as { status_code?: string; status?: string };
-      if (s.status_code === "FINISHED") break;
-      if (s.status_code === "PUBLISHED") throw new PlatformError("ambiguous", "This Instagram container was already published. Check your profile.");
-      if (s.status_code === "ERROR" || s.status_code === "EXPIRED") {
-        throw new PlatformError("media", `Instagram could not process the media (${s.status ?? s.status_code}). Check the format requirements and that the media URL is publicly reachable.`);
+    const urlFor = (m: (typeof media)[number]) => m.publicUrl(m.kind === "video" ? 6 * 3600 : 3600);
+    const hasVideo = media.some((m) => m.kind === "video");
+    let containerId: string;
+    if (format === "carousel") {
+      // Children first (each its own container), then the carousel that groups them.
+      const children: string[] = [];
+      for (const m of media) {
+        const params: Record<string, string> = { is_carousel_item: "true" };
+        if (m.kind === "image") {
+          params.image_url = await urlFor(m);
+          if (m.altText) params.alt_text = m.altText.slice(0, 1000);
+        } else {
+          params.media_type = "VIDEO";
+          params.video_url = await urlFor(m);
+        }
+        children.push(await this.createContainer(token, igId, params, input.signal));
       }
-      if (i >= maxPolls) throw new PlatformError("transient", "Instagram is still processing the media. Will retry.");
-      await sleep(interval, input.signal);
+      for (let i = 0; i < children.length; i++) await this.waitForContainer(token, children[i]!, media[i]!.kind === "video", input.signal);
+      containerId = await this.createContainer(token, igId, { media_type: "CAROUSEL", children: children.join(","), caption: input.text }, input.signal);
+    } else {
+      const m = media[0]!;
+      const params: Record<string, string> = {};
+      if (format === "story") {
+        params.media_type = "STORIES";
+        params[m.kind === "image" ? "image_url" : "video_url"] = await urlFor(m);
+      } else if (format === "reel") {
+        params.media_type = "REELS";
+        params.video_url = await urlFor(m);
+        params.caption = input.text;
+        params.share_to_feed = "true";
+      } else {
+        params.image_url = await urlFor(m);
+        params.caption = input.text;
+        if (m.altText) params.alt_text = m.altText.slice(0, 1000);
+      }
+      containerId = await this.createContainer(token, igId, params, input.signal);
     }
+    await this.waitForContainer(token, containerId, hasVideo, input.signal);
 
     const pub = await platformFetch(
       `${this.base}/${igId}/media_publish`,
@@ -237,7 +277,67 @@ export class InstagramAdapter implements PlatformAdapter {
     } catch {
       /* permalink is optional */
     }
-    return { externalPostId: mediaId, url };
+
+    // The post is live from here on: anything below is reported as a warning, never a failure.
+    const warnings: string[] = [];
+    const firstComment = input.options?.firstComment?.trim();
+    if (firstComment && format !== "story") {
+      try {
+        const c = await platformFetch(`${this.base}/${mediaId}/comments`, {
+          method: "POST",
+          headers: { ...this.auth(token), "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ message: firstComment }),
+        });
+        if (!c.ok) await this.fail(c);
+      } catch (err) {
+        warnings.push(`The first comment wasn't posted: ${(err as Error).message}`);
+      }
+    }
+    return { externalPostId: mediaId, url, warnings };
+  }
+
+  /** Turn on webhooks (comments, messages) for this account. Needs the app's webhook set up in Meta. */
+  async subscribeRealtime({ accessToken }: { accessToken: string; account: PublishInput["account"] }) {
+    const fields = ["comments", ...(env().INSTAGRAM_REQUEST_MESSAGES ? ["messages"] : [])].join(",");
+    const res = await platformFetch(`${this.base}/me/subscribed_apps?subscribed_fields=${fields}`, { method: "POST", headers: this.auth(accessToken) });
+    if (!res.ok) return false;
+    const b = (await readJson(res)) as { success?: boolean };
+    return b.success !== false;
+  }
+
+  /**
+   * Instagram messaging (needs instagram_business_manage_messages):
+   * - `{ userId }`: a normal message, allowed within 24 hours of the person's last message;
+   * - `{ commentId }`: a private reply to a comment, once per comment, within 7 days.
+   */
+  async sendDirectMessage({ accessToken, account, to, text }: { accessToken: string; account: PublishInput["account"]; to: MessageRecipient; text: string }) {
+    const recipient = "commentId" in to ? { comment_id: to.commentId } : { id: to.userId };
+    const res = await platformFetch(
+      `${this.base}/${account.externalAccountId}/messages`,
+      { method: "POST", headers: { ...this.auth(accessToken), "Content-Type": "application/json" }, body: JSON.stringify({ recipient, message: { text } }) },
+      { ambiguous: true },
+    );
+    if (!res.ok) {
+      const body = (await readJson(res.clone())) as GraphError;
+      const sub = body.error?.error_subcode;
+      if (sub === 2534022 || /window|outside of allowed/i.test(body.error?.message ?? "")) {
+        throw new PlatformError("validation", "Instagram only allows messages within 24 hours of the person's last message.", { status: res.status, code: "outside_window" });
+      }
+      if (/already|private repl/i.test(body.error?.message ?? "") && "commentId" in to) {
+        throw new PlatformError("validation", "Instagram allows one private reply per comment, within 7 days.", { status: res.status, code: "private_reply_used" });
+      }
+      await this.fail(res);
+    }
+    const b = (await readJson(res)) as { message_id?: string; recipient_id?: string };
+    return { externalId: b.message_id ?? null, recipientId: b.recipient_id ?? null };
+  }
+
+  /** Who a messaging contact is (Instagram-scoped id → username). */
+  async fetchContact(accessToken: string, contactId: string): Promise<{ username: string | null } | null> {
+    const res = await platformFetch(`${this.base}/${encodeURIComponent(contactId)}?fields=username,name`, { headers: this.auth(accessToken) });
+    if (!res.ok) return null;
+    const b = (await readJson(res)) as { username?: string; name?: string };
+    return { username: b.username ?? b.name ?? null };
   }
 
   async fetchMetrics({ accessToken, externalPostId, grantedScopes }: { accessToken: string; externalPostId: string; grantedScopes: string[] }): Promise<MetricValue[]> {

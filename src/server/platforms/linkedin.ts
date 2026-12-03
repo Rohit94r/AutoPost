@@ -1,6 +1,7 @@
 import "server-only";
 import { env } from "@/server/env";
 import { errorFromStatus, expiresAtFrom, platformFetch, readJson, sleep } from "./http";
+import { fetchLinkPreview, fetchPreviewImage } from "./link-preview";
 import { PlatformError, type ConnectedProfile, type EngagementInput, type MetricValue, type PlatformAdapter, type PublishInput, type PublishResult, type ReplyInput, type TokenSet } from "./types";
 
 /**
@@ -232,28 +233,68 @@ export class LinkedInAdapter implements PlatformAdapter {
     return value.video;
   }
 
+  /** A link card for a post without media (LinkedIn doesn't scrape links sent through the API). */
+  private async articleFor(token: string, author: string, link: string, signal?: AbortSignal) {
+    const preview = await fetchLinkPreview(link);
+    let title = preview?.title?.slice(0, 200) ?? null;
+    if (!title) {
+      try {
+        const u = new URL(link);
+        title = `${u.hostname}${u.pathname === "/" ? "" : u.pathname}`.slice(0, 200);
+      } catch {
+        title = link.slice(0, 200);
+      }
+    }
+    const article: Record<string, unknown> = { source: link, title };
+    if (preview?.description) article.description = preview.description.slice(0, 300);
+    if (preview?.image) {
+      // Best effort: a card without a thumbnail is still a card.
+      const img = await fetchPreviewImage(preview.image);
+      if (img) {
+        try {
+          article.thumbnail = await this.uploadImage(token, author, img.data, signal);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    return article;
+  }
+
   async publish(input: PublishInput): Promise<PublishResult> {
     const author = input.account.externalAccountId;
+    let text = input.text;
+    const images = input.media.filter((m) => m.kind === "image");
+    const videos = input.media.filter((m) => m.kind === "video");
+    if (videos.length > 1 || (videos.length && images.length)) throw new PlatformError("validation", "LinkedIn posts take up to 20 images or one video, not both.");
+    if (images.length > 20) throw new PlatformError("validation", "LinkedIn posts take up to 20 images.");
+
+    let content: Record<string, unknown> | undefined;
+    if (videos.length) {
+      const video = await this.uploadVideo(input.accessToken, author, await videos[0]!.load(), input.signal);
+      content = { media: { id: video, title: input.text.split("\n")[0]?.slice(0, 100) || "Video" } };
+    } else if (images.length === 1) {
+      const image = await this.uploadImage(input.accessToken, author, await images[0]!.load(), input.signal);
+      content = { media: { id: image, altText: images[0]!.altText ?? undefined } };
+    } else if (images.length > 1) {
+      const uploaded: { id: string; altText?: string }[] = [];
+      for (const m of images) uploaded.push({ id: await this.uploadImage(input.accessToken, author, await m.load(), input.signal), altText: m.altText ?? undefined });
+      content = { multiImage: { images: uploaded } };
+    } else if (input.linkUrl && /^https:\/\//i.test(input.linkUrl)) {
+      content = { article: await this.articleFor(input.accessToken, author, input.linkUrl, input.signal) };
+      // The card shows the link, so drop the bare URL that was appended to the text.
+      if (text.trimEnd().endsWith(input.linkUrl)) text = text.trimEnd().slice(0, -input.linkUrl.length).trimEnd();
+    }
+
     const body: Record<string, unknown> = {
       author,
-      commentary: toLittleText(input.text),
+      commentary: toLittleText(text),
       visibility: "PUBLIC",
       distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
       lifecycleState: "PUBLISHED",
       isReshareDisabledByAuthor: false,
     };
-    const media = input.media[0];
-    if (input.media.length > 1) throw new PlatformError("validation", "LinkedIn posts here support one image or one video.");
-    if (media) {
-      const data = await media.load();
-      if (media.kind === "image") {
-        const image = await this.uploadImage(input.accessToken, author, data, input.signal);
-        body.content = { media: { id: image, altText: media.altText ?? undefined } };
-      } else {
-        const video = await this.uploadVideo(input.accessToken, author, data, input.signal);
-        body.content = { media: { id: video, title: input.text.split("\n")[0]?.slice(0, 100) || "Video" } };
-      }
-    }
+    if (content) body.content = content;
     const res = await platformFetch(
       `${API}/rest/posts`,
       { method: "POST", headers: this.headers(input.accessToken, { "Content-Type": "application/json" }), body: JSON.stringify(body) },
@@ -264,7 +305,23 @@ export class LinkedInAdapter implements PlatformAdapter {
     if (!urn) {
       throw new PlatformError("ambiguous", "LinkedIn accepted the request but did not return a post id. Check your profile before retrying.");
     }
-    return { externalPostId: urn, url: linkedinPostUrl(urn), platformRequestId: res.headers.get("x-li-uuid") };
+
+    // The post is live: a failed first comment is a warning, never a failed (and retried) post.
+    const warnings: string[] = [];
+    const firstComment = input.options?.firstComment?.trim();
+    if (firstComment) {
+      try {
+        const c = await platformFetch(`${API}/rest/socialActions/${encodeURIComponent(urn)}/comments`, {
+          method: "POST",
+          headers: this.headers(input.accessToken, { "Content-Type": "application/json" }),
+          body: JSON.stringify({ actor: author, object: urn, message: { text: firstComment } }),
+        });
+        if (!c.ok) await this.fail(c);
+      } catch (err) {
+        warnings.push(`The first comment wasn't posted: ${(err as Error).message}`);
+      }
+    }
+    return { externalPostId: urn, url: linkedinPostUrl(urn), platformRequestId: res.headers.get("x-li-uuid"), warnings };
   }
 
   async fetchMetrics({ accessToken, externalPostId, grantedScopes }: { accessToken: string; externalPostId: string; grantedScopes: string[] }): Promise<MetricValue[]> {
