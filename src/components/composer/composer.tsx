@@ -1,5 +1,5 @@
 "use client";
-import { AlertTriangle, CalendarClock, Check, ClipboardCopy, ExternalLink, FileScan, FileUp, Gauge, Hash, ImagePlus, Lock, Save, Send, Sparkles, Undo2, Wand2, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, Check, ClipboardCopy, ExternalLink, FileScan, FileUp, Gauge, Hash, ImagePlus, ListOrdered, Lock, Save, Send, Sparkles, Undo2, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -12,7 +12,25 @@ import { ColorPlatformTile } from "@/components/marketing/ColorPlatformTile";
 import { PlatformBadge, PlatformIcon, StatusBadge } from "@/components/ui/platform";
 import { api, ApiError, errorMessage } from "@/lib/api-client";
 import { uploadFile } from "@/lib/upload";
-import { FOCUS_PLATFORMS, finalPostText, PLATFORM_META, platformLimits, textLength, validateMedia, type Platform, type ValidationIssue } from "@/lib/platforms";
+import {
+  autoSplitThread,
+  FIRST_COMMENT_MAX,
+  FIRST_COMMENT_PLATFORMS,
+  FOCUS_PLATFORMS,
+  finalPostText,
+  joinThread,
+  PLATFORM_META,
+  platformLimits,
+  resolveIgFormat,
+  splitThread,
+  textLength,
+  TITLED_PLATFORMS,
+  validateMedia,
+  type IgFormat,
+  type Platform,
+  type ValidationIssue,
+  type VariantOptions,
+} from "@/lib/platforms";
 import { checkQuality } from "@/lib/quality";
 import { COMMON_TIMEZONES } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -111,7 +129,8 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
   const idemKey = useRef<string | null>(null);
 
   const lockedPlatforms = new Set(initial.jobs.filter((j) => j.status === "published" || j.status === "processing").map((j) => j.platform));
-  const getVariant = (p: Platform): VariantState => variants[p] ?? { body: "", hashtags: [], includeMedia: true, aiGenerated: false };
+  const getVariant = (p: Platform): VariantState => variants[p] ?? { body: "", hashtags: [], includeMedia: true, aiGenerated: false, options: {} };
+  const setOptions = (p: Platform, patch: Partial<VariantOptions>) => setVariant(p, { options: { ...(getVariant(p).options ?? {}), ...patch } });
   const setVariant = (p: Platform, patch: Partial<VariantState>) => setVariants((v) => ({ ...v, [p]: { ...getVariant(p), ...patch } }));
 
   function togglePlatform(p: Platform) {
@@ -172,7 +191,7 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
     if (!v.body.trim()) return;
     setBusy("tags");
     try {
-      const r = await api<{ hashtags: string[] }>("/ai/hashtags", { method: "POST", json: { text: v.body, platform: p, count: p === "instagram" ? 8 : 3 } });
+      const r = await api<{ hashtags: string[] }>("/ai/hashtags", { method: "POST", json: { text: v.body, platform: p, count: p === "instagram" ? 5 : 3 } });
       setVariant(p, { hashtags: [...new Set([...v.hashtags, ...r.hashtags])] });
     } catch (err) {
       toast.error(errorMessage(err));
@@ -281,8 +300,8 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
     variants: platforms
       .filter((p) => !lockedPlatforms.has(p))
       .map((p) => {
-        const { body: vb, hashtags: vh, includeMedia, aiGenerated } = getVariant(p);
-        return { platform: p, body: vb, hashtags: vh, includeMedia, aiGenerated };
+        const { body: vb, hashtags: vh, includeMedia, aiGenerated, options } = getVariant(p);
+        return { platform: p, body: vb, hashtags: vh, includeMedia, aiGenerated, options: cleanOptions(p, options) };
       }),
   });
 
@@ -336,7 +355,8 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
     const v = getVariant(p);
     const m = v.includeMedia ? media : [];
     const text = finalPostText(p, v.body, v.hashtags, linkUrl || null);
-    return [...checkQuality({ text, platform: p, sourceText: body, mediaCount: m.length, xMaxLength }).issues, ...validateMedia(p, m)];
+    const options = v.options ?? {};
+    return [...checkQuality({ text, platform: p, sourceText: body, mediaCount: m.length, xMaxLength, options }).issues, ...validateMedia(p, m, options)];
   };
   const blocking = platforms.flatMap((p) => issuesFor(p).filter((i) => i.level === "error").map((i) => ({ p, ...i })));
   const accountsByPlatform = (p: Platform) => accounts.filter((a) => a.platform === p);
@@ -555,8 +575,11 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
                 const v = getVariant(p);
                 const locked = lockedPlatforms.has(p);
                 const final = finalPostText(p, v.body, v.hashtags, linkUrl || null);
-                const len = textLength(p, final);
+                const thread = p === "x" ? splitThread(final) : [final];
+                const len = Math.max(...thread.map((t) => textLength(p, t)));
                 const max = platformLimits(p, { xMaxLength }).maxChars;
+                const opts = v.options ?? {};
+                const pMedia = v.includeMedia ? media : [];
                 const issues = issuesFor(p);
                 const account = accounts.find((a) => a.platform === p && selectedAccounts.includes(a.id)) ?? accountsByPlatform(p)[0];
                 return (
@@ -571,7 +594,7 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
                     <div className="relative">
                       <Textarea aria-label={`${PLATFORM_META[p].label} text`} rows={8} value={v.body} disabled={locked} onChange={(e) => setVariant(p, { body: e.target.value, aiGenerated: v.aiGenerated })} placeholder={`Write the ${PLATFORM_META[p].label} version, or generate it from the main content.`} />
                       <span className={cn("absolute bottom-2 right-3 text-xs tabular-nums", len > max ? "text-dawn" : len > max * 0.9 ? "text-sun" : "text-stone")}>
-                        {len}/{max}
+                        {thread.length > 1 ? `${thread.length} posts · longest ${len}/${max}` : `${len}/${max}`}
                         {p === "x" && " weighted"}
                       </span>
                     </div>
@@ -600,6 +623,17 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
                       </Button>
                     </div>
                     {critiques[p] && <CritiqueCard critique={critiques[p]} onDismiss={() => setCritiques((c) => ({ ...c, [p]: undefined }))} />}
+                    <PostOptions
+                      platform={p}
+                      options={opts}
+                      media={pMedia}
+                      locked={locked}
+                      threadCount={thread.length}
+                      onChange={(patch) => setOptions(p, patch)}
+                      // Leave room in the last post for the hashtags and link that get appended to it.
+                      onSplit={() => setVariant(p, { body: joinThread(autoSplitThread(v.body, max - textLength(p, finalPostText(p, "", v.hashtags, linkUrl || null)))) })}
+                      onJoin={() => setVariant(p, { body: splitThread(v.body).join("\n\n") })}
+                    />
                     <label className="flex items-center gap-2 text-sm text-fog">
                       <Switch checked={v.includeMedia} onCheckedChange={(c) => setVariant(p, { includeMedia: c })} label="Include media" /> Include attached media
                     </label>
@@ -617,7 +651,7 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
                     )}
                     <div>
                       <p className="mb-2 text-xs uppercase tracking-wider text-stone">Preview</p>
-                      <PlatformPreview platform={p} text={final} media={v.includeMedia ? media : []} name={account?.displayName ?? "You"} handle={account?.username} />
+                      <PlatformPreview platform={p} text={final} media={pMedia} name={account?.displayName ?? "You"} handle={account?.username} options={opts} />
                     </div>
                   </TabsContent>
                 );
@@ -789,6 +823,121 @@ function CritiqueCard({ critique, onDismiss }: { critique: Critique; onDismiss: 
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/** Only the options that mean something on this platform, trimmed (empty ones dropped). */
+function cleanOptions(p: Platform, o: VariantOptions = {}): VariantOptions {
+  const out: VariantOptions = {};
+  if (p === "instagram" && o.igFormat && o.igFormat !== "auto") out.igFormat = o.igFormat;
+  if (FIRST_COMMENT_PLATFORMS.includes(p) && o.firstComment?.trim()) out.firstComment = o.firstComment.trim();
+  if (TITLED_PLATFORMS.includes(p) && o.title?.trim()) out.title = o.title.trim();
+  return out;
+}
+
+const IG_CHOICES: { value: IgFormat; label: string }[] = [
+  { value: "auto", label: "Auto" },
+  { value: "feed", label: "Feed post" },
+  { value: "reel", label: "Reel" },
+  { value: "story", label: "Story" },
+];
+
+/** Per-platform publishing options: Instagram format, X thread tools, first comment, post title. */
+function PostOptions({
+  platform,
+  options,
+  media,
+  locked,
+  threadCount,
+  onChange,
+  onSplit,
+  onJoin,
+}: {
+  platform: Platform;
+  options: VariantOptions;
+  media: MediaItem[];
+  locked: boolean;
+  threadCount: number;
+  onChange: (patch: Partial<VariantOptions>) => void;
+  onSplit: () => void;
+  onJoin: () => void;
+}) {
+  const showComment = FIRST_COMMENT_PLATFORMS.includes(platform);
+  const titled = TITLED_PLATFORMS.includes(platform);
+  if (!showComment && !titled) return null;
+  const fmt = resolveIgFormat(options.igFormat, media);
+  const igHint =
+    fmt === "story"
+      ? "A Story: one photo or video, shown for 24 hours. Stories have no caption."
+      : fmt === "carousel"
+        ? `A carousel of ${media.length} (up to 10). People swipe through them in order.`
+        : fmt === "reel"
+          ? "A Reel (vertical video works best). It also shows on your grid."
+          : media.length
+            ? "A single photo post. Add more photos to make a carousel."
+            : "Add a photo or video. Two or more make a carousel.";
+  const commentMax = FIRST_COMMENT_MAX[platform] ?? 2200;
+  return (
+    <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-3">
+      {platform === "instagram" && (
+        <div>
+          <p className="mb-1.5 text-[13px] font-medium text-fog">Post as</p>
+          <div role="radiogroup" aria-label="Instagram post type" className="inline-flex flex-wrap gap-1 rounded-xl bg-black/30 p-1">
+            {IG_CHOICES.map((c) => {
+              const on = (options.igFormat ?? "auto") === c.value;
+              return (
+                <button
+                  key={c.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={locked}
+                  onClick={() => onChange({ igFormat: c.value })}
+                  className={cn("rounded-lg px-3 py-1 text-sm disabled:opacity-50", on ? "bg-white/15 text-white" : "text-fog hover:text-white")}
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-xs text-stone">{igHint}</p>
+        </div>
+      )}
+      {platform === "x" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-[13px] font-medium text-fog">{threadCount > 1 ? `Thread of ${threadCount} posts` : "Single post"}</p>
+          <Button size="sm" variant="glass" onClick={onSplit} disabled={locked}>
+            <ListOrdered /> Split into a thread
+          </Button>
+          {threadCount > 1 && (
+            <Button size="sm" variant="ghost" onClick={onJoin} disabled={locked}>
+              Join into one post
+            </Button>
+          )}
+          <p className="w-full text-xs text-stone">Separate posts with a line that has only --- on it. Photos and video go on the first post; hashtags and the link go on the last.</p>
+        </div>
+      )}
+      {titled && (
+        <Field label="Post title" htmlFor={`title-${platform}`} hint="Shown as the headline on your site. Empty: the first line of the text.">
+          <Input id={`title-${platform}`} value={options.title ?? ""} maxLength={200} disabled={locked} onChange={(e) => onChange({ title: e.target.value })} placeholder="What this post is called on your site" />
+        </Field>
+      )}
+      {showComment && (
+        <Field
+          label={platform === "x" ? "First reply (optional)" : "First comment (optional)"}
+          htmlFor={`fc-${platform}`}
+          hint={
+            platform === "x"
+              ? "Posted as a reply to your post (or to the last post of the thread)."
+              : platform === "instagram" && fmt === "story"
+                ? "Stories can't have comments, so this is skipped."
+                : "Posted as a comment right after the post, e.g. the link or extra context."
+          }
+        >
+          <Textarea id={`fc-${platform}`} rows={2} maxLength={commentMax} disabled={locked} value={options.firstComment ?? ""} onChange={(e) => onChange({ firstComment: e.target.value })} />
+        </Field>
       )}
     </div>
   );

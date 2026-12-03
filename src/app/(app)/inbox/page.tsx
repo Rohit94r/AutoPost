@@ -1,8 +1,9 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { Bot, MessageCircle } from "lucide-react";
+import { Bot, Mail, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import { Autopilot, type Rule } from "@/components/autopilot/autopilot";
 import { Inbox } from "@/components/inbox/inbox";
+import { Messages } from "@/components/inbox/messages";
 import { PageHeader } from "@/components/ui/misc";
 import { isPlatform, PLATFORM_META, PLATFORMS } from "@/lib/platforms";
 import { cn } from "@/lib/utils";
@@ -12,21 +13,32 @@ import { connectedPlatforms } from "@/server/channels/service";
 import { db } from "@/server/db";
 import { socialAccounts } from "@/server/db/schema";
 import { listRules } from "@/server/engagement/service";
+import { messageCounts } from "@/server/messaging/service";
 import { env } from "@/server/env";
 import { isAdmin } from "@/server/admin/service";
 
 export const metadata = { title: "Inbox" };
 export const dynamic = "force-dynamic";
 
-/** Inbox = every comment and mention (reply by hand) + Autopilot rules (reply automatically). */
+/** Inbox = comments and mentions (reply by hand) + Instagram DMs + Autopilot rules (reply automatically). */
 export default async function InboxPage({ searchParams }: { searchParams: Promise<{ tab?: string; platform?: string; post?: string }> }) {
   const ctx = await requirePageContext();
   const sp = await searchParams;
-  const tab = sp.tab === "autopilot" ? "autopilot" : "comments";
+  const tab = sp.tab === "autopilot" ? "autopilot" : sp.tab === "messages" ? "messages" : "comments";
   const connected = await connectedPlatforms(ctx.workspace.id);
   const open = connected.reduce((s, c) => s + c.open, 0);
   const rules = await listRules(ctx.workspace.id);
   const activeRules = rules.filter((r) => r.enabled).length;
+  const dm = await messageCounts(ctx.workspace.id);
+  const admin = isAdmin(ctx.user.email);
+  const e = env();
+  const dmSetupHint = !admin
+    ? null
+    : !e.INSTAGRAM_REQUEST_MESSAGES
+      ? "Sending DMs is off (only admins see this). After Meta approves instagram_business_manage_messages, set INSTAGRAM_REQUEST_MESSAGES=true and reconnect Instagram."
+      : !e.META_WEBHOOK_VERIFY_TOKEN
+        ? "Incoming DMs need the Instagram webhook (only admins see this). Set META_WEBHOOK_VERIFY_TOKEN and add {APP_BASE_URL}/api/webhooks/instagram in the Meta app. Comment keywords still work through the regular sync."
+        : null;
 
   return (
     <>
@@ -35,13 +47,16 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         title="Inbox"
         description={
           tab === "comments"
-            ? `Every comment and mention across your apps. Reply here and it posts on the platform.${env().ENGAGEMENT_X_ENABLED || !isAdmin(ctx.user.email) ? "" : " X replies are off by default because each read is billed (ENGAGEMENT_X_ENABLED, only admins see this)."}`
-            : "Answer comments and mentions in your voice, automatically or as drafts you approve here in the Inbox."
+            ? `Every comment and mention across your apps. Reply here and it posts on the platform.${env().ENGAGEMENT_X_ENABLED || !admin ? "" : " X replies are off by default because each read is billed (ENGAGEMENT_X_ENABLED, only admins see this)."}`
+            : tab === "messages"
+              ? "Instagram DMs: keyword deliveries, drafts to approve, follow-ups, and replies within Instagram's 24-hour window."
+              : "Answer comments and mentions in your voice, and send the thing people asked for by DM when they comment or message your keyword."
         }
       />
       <nav className="mb-4 inline-flex gap-1 rounded-xl bg-black/25 p-1" aria-label="Inbox sections">
         {[
           { key: "comments", href: "/inbox", label: "Comments", Icon: MessageCircle, badge: open ? String(open) : null, badgeClass: "bg-dawn/90 text-ink" },
+          { key: "messages", href: "/inbox?tab=messages", label: "Messages", Icon: Mail, badge: dm.drafts ? `${dm.drafts} to approve` : dm.recentInbound ? String(dm.recentInbound) : null, badgeClass: "bg-sky-400/20 text-sky-200" },
           { key: "autopilot", href: "/inbox?tab=autopilot", label: "Autopilot", Icon: Bot, badge: activeRules ? `${activeRules} on` : null, badgeClass: "bg-moss/20 text-moss" },
         ].map((t) => (
           <Link
@@ -56,7 +71,9 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         ))}
       </nav>
 
-      {tab === "comments" ? (
+      {tab === "messages" ? (
+        <Messages setupHint={dmSetupHint} />
+      ) : tab === "comments" ? (
         <Inbox
           platforms={PLATFORMS.filter((p) => connected.some((c) => c.platform === p) && PLATFORM_META[p].can.comments !== "none")}
           initialPlatform={isPlatform(sp.platform) ? sp.platform : undefined}

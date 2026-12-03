@@ -49,12 +49,12 @@ const TEMPLATES: Omit<Rule, "id" | "socialAccountIds" | "brandProfileId">[] = [
     name: "DM keyword flow",
     enabled: true,
     trigger: "keywords",
-    keywords: ["guide", "template", "price"],
-    instructions: "Only answers when someone messages first, inside Instagram&apos;s 24-hour window.",
+    keywords: ["guide"],
+    instructions: "Reply publicly in one short line that you've sent it to their DMs. Never paste the link in the comment.",
     mode: "draft",
     dailyLimit: 50,
     skipNegative: true,
-    delivery: { keyword: "guide", message: "Here's the guide I promised. Reply here if you want the template too.", link: "", withinHours: 24 },
+    delivery: { keyword: "guide", message: "{name}, here it is: {link}\n\nWhat are you planning to use it for?", link: "", withinHours: 24 },
     followUps: [],
   },
 ];
@@ -245,8 +245,11 @@ export function Autopilot({ rules, accounts, brands }: { rules: Rule[]; accounts
             <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 sm:col-span-2">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-[13px] font-medium text-fog">DM keyword flow</p>
-                  <p className="text-xs text-stone">Fires only after the person messages you first, inside Instagram&apos;s 24-hour window.</p>
+                  <p className="text-[13px] font-medium text-fog">DM keyword flow (Instagram)</p>
+                  <p className="text-xs text-stone">
+                    When someone comments the keyword on your post, or sends it to you in a DM, they get this message. Only people who asked get it, never cold outreach. In
+                    &quot;Draft&quot; mode each message waits for your OK in Inbox → Messages.
+                  </p>
                 </div>
                 <Switch
                   checked={editing.delivery !== undefined}
@@ -262,10 +265,10 @@ export function Autopilot({ rules, accounts, brands }: { rules: Rule[]; accounts
               </div>
               {editing.delivery !== undefined && (
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  <Field label="Keyword they send">
+                  <Field label="Keyword they comment or send" hint="Whole word, any case. Empty: the rule's keywords.">
                     <Input value={editing.delivery.keyword ?? ""} onChange={(e) => setEditing({ ...editing, delivery: { ...editing.delivery, keyword: e.target.value } })} placeholder="guide" />
                   </Field>
-                  <Field label="Send within (hours)" hint="Instagram allows 24.">
+                  <Field label="Answer DMs within (hours)" hint="Instagram allows up to 24 after their message.">
                     <Input
                       type="number"
                       min={1}
@@ -274,13 +277,17 @@ export function Autopilot({ rules, accounts, brands }: { rules: Rule[]; accounts
                       onChange={(e) => setEditing({ ...editing, delivery: { ...editing.delivery, withinHours: Number(e.target.value) } })}
                     />
                   </Field>
-                  <Field label="Message" className="sm:col-span-2">
+                  <Field label="Message" className="sm:col-span-2" hint="Send the thing in message one, no gate. {name} becomes their handle; {link} places the link (else it goes at the end).">
                     <Textarea rows={2} value={editing.delivery.message ?? ""} onChange={(e) => setEditing({ ...editing, delivery: { ...editing.delivery, message: e.target.value } })} placeholder="Here's the guide I promised." />
                   </Field>
                   <Field label="Link (optional)" className="sm:col-span-2">
                     <Input value={editing.delivery.link ?? ""} onChange={(e) => setEditing({ ...editing, delivery: { ...editing.delivery, link: e.target.value } })} placeholder="https://…" />
                   </Field>
-                  <Field label="Follow-up text (optional)" className="sm:col-span-2" hint="One nudge, still inside the window.">
+                  <Field
+                    label="Follow-up text (optional)"
+                    className="sm:col-span-2"
+                    hint="One nudge, only if they messaged you in the last 24 hours and haven't replied since (Instagram's rule). Comment-only conversations get no follow-up."
+                  >
                     <Input
                       value={editing.followUps?.[0]?.text ?? ""}
                       onChange={(e) =>
@@ -296,7 +303,7 @@ export function Autopilot({ rules, accounts, brands }: { rules: Rule[]; accounts
                     <Input
                       type="number"
                       min={1}
-                      max={24}
+                      max={23}
                       value={editing.followUps?.[0]?.delayHours ?? 20}
                       onChange={(e) =>
                         setEditing({
