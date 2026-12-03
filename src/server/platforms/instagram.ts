@@ -39,6 +39,7 @@ export class InstagramAdapter implements PlatformAdapter {
       "instagram_business_content_publish",
       ...(e.INSTAGRAM_REQUEST_COMMENTS ? ["instagram_business_manage_comments"] : []),
       ...(e.INSTAGRAM_REQUEST_INSIGHTS ? ["instagram_business_manage_insights"] : []),
+      ...(e.INSTAGRAM_REQUEST_MESSAGES ? ["instagram_business_manage_messages"] : []),
     ];
   }
 

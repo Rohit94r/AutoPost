@@ -94,6 +94,17 @@ The app shows these same capabilities on the Accounts page, so users always know
    - Do **not** use the API Key/Secret, Bearer Token, or Access Token/Secret: those are OAuth 1.0a and will fail with `invalid_client`.
 3. Inbox replies and mentions cost reads, so they're off until you set `ENGAGEMENT_X_ENABLED=true`. API replies only work on posts that mention or quote the account.
 
+## Instagram messaging (DMs)
+
+DM automation is a separate permission from comments: `instagram_business_manage_messages`.
+Meta requires App Review for it, and the sending API is only available to professional accounts
+linked to a Facebook Page. Keep `INSTAGRAM_REQUEST_MESSAGES=false` until the permission is
+approved — requesting an ungranted scope makes the Instagram login fail.
+
+The Autopilot rule editor always lets you save a keyword flow (message, link, one follow-up).
+Sending is gated on the permission; rules stay as drafts until it is granted. Instagram only
+allows a reply within **24 hours** of the person's last message. See `docs/CRAFT.md`.
+
 ## Bluesky, Mastodon, Telegram, Discord, WordPress, custom website
 No server setup. Users connect from **Accounts** with:
 - **Bluesky**: handle + **App Password** (Settings → Privacy and security → App passwords).

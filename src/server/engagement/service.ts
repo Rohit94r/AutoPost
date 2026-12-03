@@ -288,6 +288,24 @@ export const ruleInput = z.object({
   dailyLimit: z.number().int().min(1).max(500).default(50),
   skipNegative: z.boolean().default(true),
   brandProfileId: z.string().uuid().nullish(),
+  /** DM keyword delivery: fires only after the user messages first (Instagram's 24h window). */
+  delivery: z
+    .object({
+      keyword: z.string().trim().max(60).optional(),
+      message: z.string().max(1000).optional(),
+      link: z.string().trim().max(500).optional(),
+      withinHours: z.number().int().min(1).max(24).default(24),
+    })
+    .optional(),
+  followUps: z
+    .array(
+      z.object({
+        delayHours: z.number().int().min(1).max(24),
+        text: z.string().trim().min(1).max(1000),
+      }),
+    )
+    .max(2)
+    .optional(),
 });
 
 export const listRules = (workspaceId: string) => db.select().from(autoReplyRules).where(eq(autoReplyRules.workspaceId, workspaceId)).orderBy(desc(autoReplyRules.createdAt));

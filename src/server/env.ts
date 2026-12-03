@@ -75,6 +75,9 @@ const schema = z.object({
   INSTAGRAM_REQUEST_INSIGHTS: bool(true),
   // Request instagram_business_manage_comments (needed for the inbox / autopilot).
   INSTAGRAM_REQUEST_COMMENTS: bool(true),
+  // Request instagram_business_manage_messages. Off by default: Meta requires App Review and a
+  // Page-linked professional account, so asking for it before approval makes login fail.
+  INSTAGRAM_REQUEST_MESSAGES: bool(false),
 
   FACEBOOK_APP_ID: optional,
   FACEBOOK_APP_SECRET: optional,

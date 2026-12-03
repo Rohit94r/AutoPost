@@ -24,6 +24,14 @@ export interface Rule {
   dailyLimit: number;
   skipNegative: boolean;
   brandProfileId: string | null;
+  /** Keyword DM flow. Sending only works with Instagram messaging permission (App Review). */
+  delivery?: {
+    keyword?: string;
+    message?: string;
+    link?: string;
+    withinHours?: number;
+  };
+  followUps?: { delayHours: number; text: string }[];
 }
 
 const TRIGGERS: Record<Rule["trigger"], string> = {
@@ -37,6 +45,18 @@ const TEMPLATES: Omit<Rule, "id" | "socialAccountIds" | "brandProfileId">[] = [
   { name: "Thank supporters", enabled: true, trigger: "all", keywords: [], instructions: "Thank people warmly and specifically for what they said. Keep it to one or two sentences.", mode: "draft", dailyLimit: 50, skipNegative: true },
   { name: "Answer questions", enabled: true, trigger: "questions", keywords: [], instructions: "Answer only if the answer is clearly in the post. Otherwise say you'll follow up soon.", mode: "draft", dailyLimit: 30, skipNegative: true },
   { name: "Link requests", enabled: true, trigger: "keywords", keywords: ["link", "where can i", "how do i join"], instructions: "Point people to the link in the post or profile. Don't paste new URLs.", mode: "draft", dailyLimit: 30, skipNegative: true },
+  {
+    name: "DM keyword flow",
+    enabled: true,
+    trigger: "keywords",
+    keywords: ["guide", "template", "price"],
+    instructions: "Only answers when someone messages first, inside Instagram&apos;s 24-hour window.",
+    mode: "draft",
+    dailyLimit: 50,
+    skipNegative: true,
+    delivery: { keyword: "guide", message: "Here's the guide I promised. Reply here if you want the template too.", link: "", withinHours: 24 },
+    followUps: [],
+  },
 ];
 
 export function Autopilot({ rules, accounts, brands }: { rules: Rule[]; accounts: { id: string; platform: Platform; displayName: string }[]; brands: { id: string; name: string }[] }) {
@@ -59,6 +79,8 @@ export function Autopilot({ rules, accounts, brands }: { rules: Rule[]; accounts
         dailyLimit: editing.dailyLimit ?? 50,
         skipNegative: editing.skipNegative ?? true,
         brandProfileId: editing.brandProfileId || null,
+        delivery: editing.delivery,
+        followUps: editing.followUps ?? [],
       };
       if (editing.id) await api(`/autopilot/rules/${editing.id}`, { method: "PATCH", json: body });
       else await api("/autopilot/rules", { method: "POST", json: body });
@@ -135,7 +157,16 @@ export function Autopilot({ rules, accounts, brands }: { rules: Rule[]; accounts
                   </span>
                 )}
                 <span className="rounded-full bg-white/8 px-2.5 py-0.5 text-fog">{r.socialAccountIds.length ? `${r.socialAccountIds.length} account(s)` : "All accounts"}</span>
+                {r.delivery?.message && (
+                  <span className="rounded-full bg-violet-400/15 px-2.5 py-0.5 text-violet-200">DM · {r.delivery.keyword || "keyword"}</span>
+                )}
               </div>
+              {r.delivery?.message && (
+                <p className="mt-2 rounded-lg border border-violet-400/20 bg-violet-400/5 px-2.5 py-2 text-xs text-violet-100/90">
+                  <strong className="font-medium">DM:</strong> {r.delivery.message}
+                  {r.delivery.link ? ` ${r.delivery.link}` : ""}
+                </p>
+              )}
               {r.instructions && <p className="mt-3 line-clamp-2 text-xs italic text-stone">“{r.instructions}”</p>}
               <div className="mt-4 flex gap-2">
                 <Button size="sm" variant="ghost" onClick={() => setEditing(r)}>
@@ -211,6 +242,73 @@ export function Autopilot({ rules, accounts, brands }: { rules: Rule[]; accounts
             <Field label="Instructions for replies" htmlFor="ri" className="sm:col-span-2" hint="Tell the AI what to say, what not to promise, and your sign-off style.">
               <Textarea id="ri" rows={3} value={editing.instructions ?? ""} onChange={(e) => setEditing({ ...editing, instructions: e.target.value })} />
             </Field>
+            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 sm:col-span-2">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[13px] font-medium text-fog">DM keyword flow</p>
+                  <p className="text-xs text-stone">Fires only after the person messages you first, inside Instagram&apos;s 24-hour window.</p>
+                </div>
+                <Switch
+                  checked={editing.delivery !== undefined}
+                  onCheckedChange={(v) =>
+                    setEditing({
+                      ...editing,
+                      delivery: v ? { keyword: editing.keywords?.[0] ?? "", message: "", withinHours: 24 } : undefined,
+                      followUps: v ? (editing.followUps ?? []) : [],
+                    })
+                  }
+                  label="DM keyword flow"
+                />
+              </div>
+              {editing.delivery !== undefined && (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <Field label="Keyword they send">
+                    <Input value={editing.delivery.keyword ?? ""} onChange={(e) => setEditing({ ...editing, delivery: { ...editing.delivery, keyword: e.target.value } })} placeholder="guide" />
+                  </Field>
+                  <Field label="Send within (hours)" hint="Instagram allows 24.">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={editing.delivery.withinHours ?? 24}
+                      onChange={(e) => setEditing({ ...editing, delivery: { ...editing.delivery, withinHours: Number(e.target.value) } })}
+                    />
+                  </Field>
+                  <Field label="Message" className="sm:col-span-2">
+                    <Textarea rows={2} value={editing.delivery.message ?? ""} onChange={(e) => setEditing({ ...editing, delivery: { ...editing.delivery, message: e.target.value } })} placeholder="Here's the guide I promised." />
+                  </Field>
+                  <Field label="Link (optional)" className="sm:col-span-2">
+                    <Input value={editing.delivery.link ?? ""} onChange={(e) => setEditing({ ...editing, delivery: { ...editing.delivery, link: e.target.value } })} placeholder="https://…" />
+                  </Field>
+                  <Field label="Follow-up text (optional)" className="sm:col-span-2" hint="One nudge, still inside the window.">
+                    <Input
+                      value={editing.followUps?.[0]?.text ?? ""}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          followUps: e.target.value ? [{ delayHours: editing.followUps?.[0]?.delayHours ?? 20, text: e.target.value }] : [],
+                        })
+                      }
+                      placeholder="Did the guide land? Reply here and I'll send the template."
+                    />
+                  </Field>
+                  <Field label="Follow-up delay (hours)">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={editing.followUps?.[0]?.delayHours ?? 20}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          followUps: editing.followUps?.[0]?.text ? [{ delayHours: Number(e.target.value), text: editing.followUps[0].text }] : [],
+                        })
+                      }
+                    />
+                  </Field>
+                </div>
+              )}
+            </div>
             <div className="sm:col-span-2">
               <p className="mb-2 text-[13px] font-medium text-fog">Accounts (none selected = all that support replies)</p>
               <div className="flex flex-wrap gap-2">
