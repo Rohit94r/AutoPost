@@ -36,6 +36,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Records that this app was upgraded by the security policy (read by `next upgrade`).
+  experimental: { agentUpgrade: "security" },
   poweredByHeader: false,
   serverExternalPackages: ["sharp", "pino", "bullmq", "ioredis", "unpdf", "postgres"],
   images: { remotePatterns: [{ protocol: "https", hostname: "**" }] },
