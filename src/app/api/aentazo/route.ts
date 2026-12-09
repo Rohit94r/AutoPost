@@ -36,7 +36,7 @@ export async function POST(req: Request) {
   }
 
   // Revalidate blog pages and cached Aentazo fetches
-  revalidateTag("aentazo");
+  revalidateTag("aentazo", "max");
   revalidatePath("/blog");
   if (event.content?.slug) {
     revalidatePath(`/blog/${event.content.slug}`);
