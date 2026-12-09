@@ -5,21 +5,57 @@ import { ArrowLeft } from "lucide-react";
 import { Header } from "@/components/marketing/Header";
 import { Footer } from "@/components/marketing/Footer";
 import { CtaBanner } from "@/components/marketing/FaqAndCta";
-import { blogPosts } from "@/data/blog-posts";
+import { blogPosts as staticBlogPosts } from "@/data/blog-posts";
+import { getPost, getPosts, type AentazoPost } from "@/lib/aentazo";
 
 export const metadata = { title: "Blog article" };
+export const revalidate = 300;
+
+function formatDate(value?: string) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
 
 export async function generateStaticParams() {
-  return blogPosts.map((post) => ({ slug: post.slug }));
+  if (process.env.AENTAZO_API_KEY) {
+    try {
+      const res = await getPosts({ limit: 50 });
+      if (res?.items?.length) {
+        return res.items.map((p) => ({ slug: p.slug })).filter((x) => x.slug);
+      }
+    } catch {
+      // fall through to static
+    }
+  }
+  return staticBlogPosts.map((post) => ({ slug: post.slug }));
 }
 
 export default async function BlogPostPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const post = blogPosts.find((item) => item.slug === slug);
+  let post: any = null;
+
+  if (process.env.AENTAZO_API_KEY) {
+    post = await getPost(slug);
+  }
 
   if (!post) {
-    notFound();
+    const staticPost = staticBlogPosts.find((item) => item.slug === slug);
+    if (!staticPost) notFound();
+    post = staticPost;
   }
+
+  const title = post.title || "Untitled";
+  const category = post.category || "Article";
+  const author = post.author || "FLOWT Editorial";
+  const publishedAt = formatDate(post.publishedAt || post.createdAt) || post.publishedAt || "";
+  const readingTime = post.readingTime || "";
+  const hero = post.hero || post.excerpt || post.summary || "";
+
+  // sections can be array or missing; also support html/content
+  const sections = Array.isArray(post.sections) ? post.sections : null;
+  const htmlContent = (post.html as string) || (post.content as string) || null;
 
   return (
     <div className="min-h-dvh bg-site text-foreground">
@@ -34,33 +70,51 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
         </Link>
 
         <article className="mt-8">
-          <p className="font-mono text-xs tracking-wider text-muted-foreground uppercase">{post.category}</p>
+          <p className="font-mono text-xs tracking-wider text-muted-foreground uppercase">{category}</p>
           <h1 className="mt-3 font-display text-4xl leading-[1.08] font-[430] tracking-[-0.025em] text-foreground sm:text-5xl">
-            {post.title}
+            {title}
           </h1>
           <div className="mt-4 flex flex-wrap items-center gap-3 font-mono text-xs text-muted-foreground">
-            <span>{post.author}</span>
-            <span>&middot;</span>
-            <span>{post.publishedAt}</span>
-            <span>&middot;</span>
-            <span>{post.readingTime}</span>
+            <span>{author}</span>
+            {publishedAt ? (
+              <>
+                <span>&middot;</span>
+                <span>{publishedAt}</span>
+              </>
+            ) : null}
+            {readingTime ? (
+              <>
+                <span>&middot;</span>
+                <span>{readingTime}</span>
+              </>
+            ) : null}
           </div>
 
-          <div className="mt-8 rounded-2xl border border-border/70 bg-card p-6 shadow-border">
-            <p className="font-display text-xl italic text-foreground">{post.hero}</p>
-          </div>
+          {hero ? (
+            <div className="mt-8 rounded-2xl border border-border/70 bg-card p-6 shadow-border">
+              <p className="font-display text-xl italic text-foreground">{hero}</p>
+            </div>
+          ) : null}
 
           <div className="mt-10 space-y-8">
-            {post.sections.map((section) => (
-              <section key={section.heading}>
-                <h2 className="font-display text-2xl tracking-tight text-foreground sm:text-3xl">{section.heading}</h2>
-                <div className="mt-3 space-y-4 text-[16px] leading-relaxed text-muted-foreground">
-                  {section.body.map((paragraph) => (
-                    <p key={paragraph}>{paragraph}</p>
-                  ))}
-                </div>
-              </section>
-            ))}
+            {sections && sections.length > 0 ? (
+              sections.map((section: any) => (
+                <section key={section.heading || Math.random()}>
+                  {section.heading ? (
+                    <h2 className="font-display text-2xl tracking-tight text-foreground sm:text-3xl">{section.heading}</h2>
+                  ) : null}
+                  <div className="mt-3 space-y-4 text-[16px] leading-relaxed text-muted-foreground">
+                    {(section.body || []).map((paragraph: string) => (
+                      <p key={paragraph}>{paragraph}</p>
+                    ))}
+                  </div>
+                </section>
+              ))
+            ) : htmlContent ? (
+              <div className="prose prose-neutral max-w-none text-muted-foreground" dangerouslySetInnerHTML={{ __html: htmlContent }} />
+            ) : (
+              <p className="text-muted-foreground">No content available.</p>
+            )}
           </div>
         </article>
       </main>
