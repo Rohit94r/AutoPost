@@ -6,7 +6,8 @@ import { zonedLocalToUtc } from "@/lib/time";
 import { audit } from "@/server/audit";
 import { refreshContentStatus } from "@/server/content/service";
 import { db } from "@/server/db";
-import { contentItems, contentMedia, contentVariants, mediaAssets, publishingAttempts, publishingJobs, socialAccounts } from "@/server/db/schema";
+import { contentItems, contentMedia, contentVariants, mediaAssets, publishingAttempts, publishingJobs, socialAccounts, workspaces } from "@/server/db/schema";
+import { nextFreeSlots } from "@/server/planning/slots";
 import { env, storageDriver } from "@/server/env";
 import { AppError, badRequest, conflict, notFound } from "@/server/errors";
 import { enqueuePublish } from "@/server/queue";
@@ -16,7 +17,7 @@ import { isSafeToRetry } from "./retry";
 export const createJobsInput = z.object({
   contentId: z.string().uuid(),
   targets: z.array(z.object({ socialAccountId: z.string().uuid() })).min(1).max(20),
-  mode: z.enum(["now", "schedule"]),
+  mode: z.enum(["now", "schedule", "next_slot"]),
   scheduledAtLocal: z.string().optional(),
   timezone: z.string().max(64).default("UTC"),
 });
@@ -104,14 +105,24 @@ export async function preflight(workspaceId: string, contentId: string, accountI
   return { content, plan };
 }
 
+/** Workspaces that require approval only publish content an admin has approved. */
+async function assertApproved(workspaceId: string, status: string) {
+  const [ws] = await db.select({ requireApproval: workspaces.requireApproval }).from(workspaces).where(eq(workspaces.id, workspaceId));
+  if (ws?.requireApproval && (status === "draft" || status === "needs_review")) {
+    throw new AppError(409, "approval_required", "This workspace requires approval before publishing. Ask an admin to approve the post.");
+  }
+}
+
 export async function createPublishingJobs(
   ctx: { workspaceId: string; userId: string; correlationId: string; req?: Request },
   input: z.infer<typeof createJobsInput>,
   now = new Date(),
 ) {
-  const scheduledAt = resolveSchedule(input, now);
   const ids = input.targets.map((t) => t.socialAccountId);
-  const { plan } = await preflight(ctx.workspaceId, input.contentId, ids);
+  const scheduledAt = input.mode === "next_slot" ? (await nextFreeSlots(ctx.workspaceId, ids, 1, now))[0] : resolveSchedule(input, now);
+  if (!scheduledAt) throw badRequest("No free posting slot found in the next 120 days.");
+  const { plan, content } = await preflight(ctx.workspaceId, input.contentId, ids);
+  await assertApproved(ctx.workspaceId, content.status);
   await assertQuota(ctx.workspaceId, "publishing", plan.length);
 
   const status = input.mode === "now" ? ("queued" as const) : ("scheduled" as const);

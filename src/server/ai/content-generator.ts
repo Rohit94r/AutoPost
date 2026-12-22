@@ -5,7 +5,7 @@ import { CONTENT_DIRECTIONS, type DirectionId, type WritingControls } from "@/li
 import type { ExtractedField } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { controlsBlock, factsBlock, fence, platformGuidance, platformNames, systemPrompt, type VoiceProfile } from "./prompt-builder";
-import { critiqueOutput, directionsOutput, hashtagsOutput, rewriteOutput, variantsOutput, voiceOutput } from "./schemas";
+import { captionSuggestionsOutput, critiqueOutput, directionsOutput, hashtagsOutput, rewriteOutput, variantsOutput, voiceOutput } from "./schemas";
 import { runTask } from "./service";
 
 /**
@@ -94,6 +94,43 @@ export async function adaptToPlatforms(
     return withQuality(p, v?.text ?? "", v?.hashtags ?? [], input.text, input.controls);
   });
   return { variants, provider: res.provider, model: res.model };
+}
+
+/**
+ * Caption suggestions without an idea: three angles, each with a ready version per platform.
+ * Grounded only in the brand voice, recent posts (for style and to avoid repeats), an optional hint
+ * and the attached media's descriptions. Never invents numbers, prices, dates or claims.
+ */
+export async function suggestCaptions(
+  ctx: Ctx,
+  input: { platforms: Platform[]; controls: WritingControls; voice?: VoiceProfile | null; recentPosts?: string[]; hint?: string | null; mediaNotes?: string[] },
+) {
+  const system = systemPrompt(
+    `You suggest post ideas and ready-to-publish captions for ${platformNames(input.platforms)} when the author hasn't decided what to write. Offer 3 clearly different angles (for example a story, a practical tip, a question). Use only what the author's voice profile, recent posts, hint and media descriptions support. Never invent statistics, prices, dates, results, names, offers or claims; if little is known, keep the caption general and honest. Each platform version must be natively written, not a copy.`,
+  );
+  const recent = (input.recentPosts ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 8);
+  const media = (input.mediaNotes ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 10);
+  const user = [
+    controlsBlock(input.controls, input.voice),
+    `Platform guidance:\n${platformGuidance(input.platforms)}`,
+    input.hint?.trim() ? `The author's hint:\n${fence("hint", input.hint, 500)}` : "",
+    media.length ? `Attached media (filenames or descriptions; don't assume anything else about the image):\n${fence("media", media.join("\n"), 2000)}` : "",
+    recent.length ? `Recent posts, for style only. Don't repeat their topics or wording:\n${fence("recent_posts", recent.join("\n---\n"), 6000)}` : "",
+    `Return JSON {"suggestions":[{"angle":"short label","idea":"1-2 sentence idea the author can use as their draft","variants":[{"platform":"${input.platforms.join("|")}","text":"post body WITHOUT trailing hashtags","hashtags":["tag"]}]}]} with exactly 3 suggestions and one variant per platform: ${input.platforms.join(", ")}.`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  const res = await runTask({ ...ctx, task: "draft", system, parts: [{ type: "text", text: user }], schema: captionSuggestionsOutput, schemaName: "caption_suggestions", temperature: 0.85 });
+  const source = [input.hint ?? "", ...media, ...recent].join(" ");
+  const suggestions = res.data.suggestions.slice(0, 3).map((s) => ({
+    angle: s.angle,
+    idea: s.idea,
+    variants: input.platforms.map((p) => {
+      const v = s.variants.find((x) => x.platform === p);
+      return withQuality(p, v?.text ?? "", v?.hashtags ?? [], `${s.idea} ${source}`, input.controls);
+    }),
+  }));
+  return { suggestions, provider: res.provider, model: res.model };
 }
 
 const OP_INSTRUCTIONS = {

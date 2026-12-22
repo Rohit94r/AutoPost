@@ -13,6 +13,7 @@ const patch = z.object({
   timezone: z.string().refine(isValidTimeZone, "Invalid time zone").optional(),
   documentRetentionDays: z.number().int().min(1).max(365).optional(),
   aiProcessingConsent: z.boolean().optional(),
+  requireApproval: z.boolean().optional(),
 });
 
 export const PATCH = apiRoute({ role: "admin" }, async ({ req, user, workspace, correlationId }) => {
@@ -23,6 +24,7 @@ export const PATCH = apiRoute({ role: "admin" }, async ({ req, user, workspace, 
       ...(body.name ? { name: body.name } : {}),
       ...(body.timezone ? { timezone: body.timezone } : {}),
       ...(body.documentRetentionDays ? { documentRetentionDays: body.documentRetentionDays } : {}),
+      ...(body.requireApproval !== undefined ? { requireApproval: body.requireApproval } : {}),
       ...(body.aiProcessingConsent !== undefined ? { aiProcessingConsentAt: body.aiProcessingConsent ? new Date() : null } : {}),
     })
     .where(eq(workspaces.id, workspace.id))

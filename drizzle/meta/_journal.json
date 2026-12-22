@@ -43,6 +43,76 @@
       "when": 1796294880958,
       "tag": "0005_dm_and_post_options",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797770273012,
+      "tag": "0006_automation_2fa_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797771085049,
+      "tag": "0007_inbox_assignment_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797771136483,
+      "tag": "0008_composer_presets",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797771208890,
+      "tag": "0009_email_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797771347881,
+      "tag": "0010_workspace_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797773617350,
+      "tag": "0011_stripe_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797773818848,
+      "tag": "0012_media_folders_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797773884778,
+      "tag": "0013_bio_pages",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797840058438,
+      "tag": "0014_mail_autoreply",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797915239937,
+      "tag": "0015_two_factor_lockout",
+      "breakpoints": true
     }
   ]
 }

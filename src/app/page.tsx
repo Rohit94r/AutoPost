@@ -7,13 +7,37 @@ import { UseCases } from "@/components/marketing/UseCases";
 import { FeaturesGrid } from "@/components/marketing/FeaturesGrid";
 import { PlatformsSection } from "@/components/marketing/PlatformsSection";
 import { PricingSection } from "@/components/marketing/PricingSection";
-import { CtaBanner, FaqSection } from "@/components/marketing/FaqAndCta";
+import { CtaBanner, FaqSection, FAQS } from "@/components/marketing/FaqAndCta";
 import { Footer } from "@/components/marketing/Footer";
+import { Audiences, HowItWorks, SocialProof, TrustStrip } from "@/components/marketing/Sections";
+import { billingEnabled } from "@/server/billing/stripe";
 import { blogPosts } from "@/data/blog-posts";
+import { absoluteUrl, jsonLd, SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
+
+export const metadata = { alternates: { canonical: "/" } };
+
+const structuredData = [
+  { "@context": "https://schema.org", "@type": "Organization", name: SITE_NAME, url: absoluteUrl("/"), logo: absoluteUrl("/icon.svg") },
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: SITE_NAME,
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web",
+    description: SITE_DESCRIPTION,
+    url: absoluteUrl("/"),
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: FAQS.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+  },
+];
 
 export default function Home() {
   return (
     <div className="min-h-dvh bg-site text-foreground">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(structuredData) }} />
       <Header />
       <main>
         {/* Section 0: Hero & Interactive Workflow */}
@@ -28,8 +52,14 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Section 1: Features Grid */}
+        {/* Section 1: How it works */}
+        <HowItWorks />
+
+        {/* Section 2: Features Grid */}
         <FeaturesGrid />
+
+        <Audiences />
+        <TrustStrip />
 
         {/* Section 2: All Platforms (live + ecosystem) */}
         <PlatformsSection />
@@ -86,7 +116,9 @@ export default function Home() {
         </section>
 
         {/* Section 4: Pricing */}
-        <PricingSection />
+        <PricingSection billingLive={billingEnabled()} />
+
+        <SocialProof />
 
         {/* Section 5: FAQ */}
         <FaqSection />

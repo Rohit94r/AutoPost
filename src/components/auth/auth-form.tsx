@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
@@ -20,24 +20,67 @@ function safeNext(next: string | null) {
   return next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
 }
 
-export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled?: boolean }) {
+declare global {
+  interface Window {
+    turnstile?: { render: (el: HTMLElement, opts: { sitekey: string; callback: (t: string) => void; theme?: string }) => void };
+  }
+}
+
+export function AuthForm({ mode, googleEnabled, turnstileSiteKey }: { mode: Mode; googleEnabled?: boolean; turnstileSiteKey?: string }) {
   const router = useRouter();
   const params = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(params.get("error"));
   const [done, setDone] = useState<string | null>(null);
   const copy = COPY[mode];
+  const [needCode, setNeedCode] = useState(false);
+  const captchaToken = useRef("");
+  const captchaEl = useRef<HTMLDivElement>(null);
+  const captchaMode = Boolean(turnstileSiteKey) && (mode === "sign-in" || mode === "sign-up");
+
+  useEffect(() => {
+    if (!captchaMode || !turnstileSiteKey) return;
+    const render = () => {
+      if (captchaEl.current) window.turnstile?.render(captchaEl.current, { sitekey: turnstileSiteKey, theme: "dark", callback: (t) => (captchaToken.current = t) });
+    };
+    if (window.turnstile) {
+      render();
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.async = true;
+    script.onload = render;
+    document.head.appendChild(script);
+  }, [captchaMode, turnstileSiteKey]);
+
+  const captchaHeaders = () => (captchaMode ? { "x-captcha-response": captchaToken.current } : undefined);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    // Honeypot: real people never fill this hidden field. Pretend success so bots learn nothing.
+    if (f.get("website")) return setDone("Check your inbox to verify your email, then sign in.");
+    if (needCode) {
+      setLoading(true);
+      setError(null);
+      const { error } = await authClient.twoFactor.verifyTotp({ code: String(f.get("code") ?? "").trim(), trustDevice: true });
+      setLoading(false);
+      if (error) return setError(error.message ?? "That code didn't work.");
+      router.replace(safeNext(params.get("next")));
+      return router.refresh();
+    }
     const email = String(f.get("email") ?? "").trim();
     const password = String(f.get("password") ?? "");
     setLoading(true);
     setError(null);
     try {
       if (mode === "sign-in") {
-        const { error } = await authClient.signIn.email({ email, password });
+        const { data, error } = await authClient.signIn.email({ email, password }, { headers: captchaHeaders() });
+        if ((data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
+          setNeedCode(true);
+          return;
+        }
         if (error) {
           throw new Error(
             error.status === 403
@@ -49,7 +92,7 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled?: 
         router.refresh();
       } else if (mode === "sign-up") {
         const name = String(f.get("name") ?? "").trim();
-        const { data, error } = await authClient.signUp.email({ name, email, password, callbackURL: "/onboarding" });
+        const { data, error } = await authClient.signUp.email({ name, email, password, callbackURL: "/onboarding" }, { headers: captchaHeaders() });
         if (error) throw new Error(error.message ?? "Could not create the account.");
         if (data && "token" in data && data.token) {
           router.replace("/onboarding");
@@ -101,7 +144,28 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled?: 
         </div>
       ) : (
         <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate={false}>
-          {mode === "sign-up" && (
+          <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 opacity-0" />
+          {needCode && (
+            <div className="space-y-1.5">
+              <label htmlFor="code" className="block text-sm font-medium text-foreground">
+                Authentication code
+              </label>
+              <input
+                id="code"
+                name="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+                autoFocus
+                placeholder="123456"
+                className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm tracking-[0.3em] text-foreground outline-none transition focus:border-foreground/40 focus:ring-3 focus:ring-ring/20"
+              />
+              <p className="text-xs text-muted-foreground">Open your authenticator app and enter the 6-digit code.</p>
+            </div>
+          )}
+          {mode === "sign-up" && !needCode && (
             <div className="space-y-1.5">
               <label htmlFor="name" className="block text-sm font-medium text-foreground">
                 Your name
@@ -118,7 +182,7 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled?: 
             </div>
           )}
 
-          {mode !== "reset" && (
+          {mode !== "reset" && !needCode && (
             <div className="space-y-1.5">
               <label htmlFor="email" className="block text-sm font-medium text-foreground">
                 Email
@@ -135,7 +199,7 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled?: 
             </div>
           )}
 
-          {mode !== "forgot" && (
+          {mode !== "forgot" && !needCode && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label htmlFor="password" className="block text-sm font-medium text-foreground">
@@ -163,6 +227,7 @@ export function AuthForm({ mode, googleEnabled }: { mode: Mode; googleEnabled?: 
             </div>
           )}
 
+          {captchaMode && <div ref={captchaEl} className="min-h-[65px]" />}
           <motion.button
             type="submit"
             disabled={loading}

@@ -9,7 +9,7 @@ import { Logo } from "@/components/brand";
 const NAV_LINKS = [
   { href: "/features", label: "Features" },
   { href: "/#platforms", label: "Platforms" },
-  { href: "/#pricing", label: "Pricing" },
+  { href: "/pricing", label: "Pricing" },
   { href: "/blog", label: "Blog" },
   { href: "/help", label: "Help" },
 ];

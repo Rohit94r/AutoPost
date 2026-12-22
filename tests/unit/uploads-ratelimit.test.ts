@@ -46,3 +46,30 @@ describe("prompt injection fencing", () => {
     expect(out).not.toContain("<untrusted_x>");
   });
 });
+
+describe("upload hardening", () => {
+  it("blocks the EICAR test file and honours a custom scanner", async () => {
+    const { scanUpload, setScannerForTesting, stripImageMetadata } = await import("@/server/media/scan");
+    const eicar = Buffer.from("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
+    await expect(scanUpload(eicar, { filename: "a.png", mime: "image/png" })).rejects.toThrow(/malware/);
+    setScannerForTesting(async () => ({ infected: true }));
+    await expect(scanUpload(Buffer.from("ok"), { filename: "a.png", mime: "image/png" })).rejects.toThrow(/malware/);
+    setScannerForTesting(async () => {
+      throw new Error("down");
+    });
+    await expect(scanUpload(Buffer.from("ok"), { filename: "a.png", mime: "image/png" })).rejects.toThrow(/couldn't verify/);
+    setScannerForTesting(undefined);
+    await expect(scanUpload(Buffer.from("ok"), { filename: "a.png", mime: "image/png" })).resolves.toBeUndefined();
+    // EXIF is removed
+    const withExif = await sharp({ create: { width: 8, height: 8, channels: 3, background: "#f00" } }).jpeg().withExif({ IFD0: { Copyright: "secret-owner" } }).toBuffer();
+    expect((await sharp(withExif).metadata()).exif).toBeDefined();
+    const clean = await stripImageMetadata(withExif, "image/jpeg");
+    expect((await sharp(clean).metadata()).exif).toBeUndefined();
+    expect(clean.includes(Buffer.from("secret-owner"))).toBe(false);
+  });
+  it("rejects SVG and scripts even with an image extension", async () => {
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    await expect(detectAndValidate(svg, { name: "a.svg", type: "image/svg+xml" }, IMAGE_TYPES, 1e6)).rejects.toThrow(/Unsupported/);
+    await expect(detectAndValidate(svg, { name: "a.png", type: "image/png" }, IMAGE_TYPES, 1e6)).rejects.toThrow(/Unsupported/);
+  });
+});

@@ -51,6 +51,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 {r} days
               </Link>
             ))}
+            <a href={`/api/v1/analytics/export?days=${days}`} download className="rounded-lg px-3 py-1.5 text-sm text-fog hover:text-white">Export CSV</a>
           </nav>
         }
       />

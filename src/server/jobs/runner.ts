@@ -7,7 +7,7 @@ import { backgroundMode } from "@/server/env";
 import { runAfterResponse } from "./after";
 import { appState, publishingJobs, uploadedDocuments } from "@/server/db/schema";
 import { logger } from "@/server/logger";
-import { engagement, maintainTokens, retention, scheduleReminders } from "@/server/maintenance";
+import { engagement, mailAutoReply, maintainTokens, retention, scheduleReminders, weeklySummary } from "@/server/maintenance";
 import { dueJobsCondition } from "@/server/publishing/service";
 
 /**
@@ -25,8 +25,12 @@ const LAST_EXTERNAL_TICK = "scheduler:last-external-tick";
 const tasks = (): { name: string; every: number; run: () => Promise<unknown> }[] => [
   { name: "reminders", every: 5 * MINUTE, run: scheduleReminders },
   { name: "engagement", every: 5 * MINUTE, run: engagement },
+  { name: "mail", every: MINUTE, run: mailAutoReply },
   { name: "analytics", every: 30 * MINUTE, run: async () => ({ posts: await collectDueMetrics(), accounts: await collectAccountStats() }) },
+  { name: "feeds", every: 15 * MINUTE, run: async () => (await import("@/server/planning/feeds")).runDueFeeds() },
+  { name: "recycle", every: 60 * MINUTE, run: async () => (await import("@/server/planning/recycle")).runDueRecycling() },
   { name: "tokens", every: 60 * MINUTE, run: maintainTokens },
+  { name: "weekly", every: 7 * 24 * 60 * MINUTE, run: weeklySummary },
   { name: "retention", every: 6 * 60 * MINUTE, run: retention },
 ];
 

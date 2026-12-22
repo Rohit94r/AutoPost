@@ -1,5 +1,6 @@
 import "server-only";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { z } from "zod";
 import sharp from "sharp";
 import { audit } from "@/server/audit";
 import { sha256 } from "@/server/crypto";
@@ -33,12 +34,13 @@ async function fitImageFor(platform: Platform, src: Buffer, mime: string): Promi
       return null;
   }
 }
+import { scanUpload, stripImageMetadata } from "./scan";
 import { detectAndValidate, IMAGE_TYPES, mediaMaxBytes, safeFilename, VIDEO_TYPES } from "./validate";
 
 export type MediaRow = typeof mediaAssets.$inferSelect;
 
 export async function uploadMedia(input: { workspaceId: string; userId: string; file: File; altText?: string; req?: Request; correlationId?: string }) {
-  const data = Buffer.from(await input.file.arrayBuffer());
+  let data: Buffer = Buffer.from(await input.file.arrayBuffer());
   const isVideoDeclared = input.file.type.startsWith("video/");
   const detected = await detectAndValidate(
     data,
@@ -47,6 +49,14 @@ export async function uploadMedia(input: { workspaceId: string; userId: string; 
     mediaMaxBytes(isVideoDeclared ? "video" : "image"),
   );
   if (detected.kind === "pdf") throw badRequest("Use the Documents page for PDFs.");
+  await scanUpload(data, { filename: input.file.name, mime: detected.mime });
+  if (detected.kind === "image") {
+    try {
+      data = await stripImageMetadata(data, detected.mime);
+    } catch {
+      throw badRequest("The image could not be read. It may be corrupted.");
+    }
+  }
   if (detected.kind === "image" && data.length > mediaMaxBytes("image")) throw badRequest("Image is too large.");
   await assertQuota(input.workspaceId, "storage", data.length);
 
@@ -98,20 +108,71 @@ export function serializeMedia(m: MediaRow) {
     height: m.height,
     originalFilename: m.originalFilename,
     altText: m.altText,
+    folder: m.folder,
+    tags: m.tags,
     createdAt: m.createdAt,
     url: `/api/v1/media/${m.id}/file`,
     thumbnailUrl: m.thumbnailKey ? `/api/v1/media/${m.id}/file?variant=thumb` : null,
   };
 }
 
-export async function listMedia(workspaceId: string, opts: { kind?: "image" | "video"; limit?: number } = {}) {
+export interface MediaFilter {
+  kind?: "image" | "video";
+  limit?: number;
+  q?: string;
+  folder?: string;
+  tag?: string;
+  /** Only media not attached to any post. */
+  unused?: boolean;
+}
+
+export async function listMedia(workspaceId: string, opts: MediaFilter = {}) {
+  const like = opts.q ? `%${opts.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%` : null;
   const rows = await db
     .select()
     .from(mediaAssets)
-    .where(and(eq(mediaAssets.workspaceId, workspaceId), isNull(mediaAssets.deletedAt), opts.kind ? eq(mediaAssets.kind, opts.kind) : undefined))
+    .where(
+      and(
+        eq(mediaAssets.workspaceId, workspaceId),
+        isNull(mediaAssets.deletedAt),
+        opts.kind ? eq(mediaAssets.kind, opts.kind) : undefined,
+        opts.folder ? (opts.folder === "__none" ? isNull(mediaAssets.folder) : eq(mediaAssets.folder, opts.folder)) : undefined,
+        opts.tag ? sql`${opts.tag} = any(${mediaAssets.tags})` : undefined,
+        like ? or(ilike(mediaAssets.originalFilename, like), ilike(mediaAssets.altText, like)) : undefined,
+        opts.unused ? sql`not exists (select 1 from content_media cm where cm.media_id = ${mediaAssets.id})` : undefined,
+      ),
+    )
     .orderBy(desc(mediaAssets.createdAt))
     .limit(Math.min(opts.limit ?? 60, 200));
   return rows.map(serializeMedia);
+}
+
+export const mediaPatch = z.object({
+  altText: z.string().trim().max(1000).optional(),
+  folder: z.string().trim().max(60).nullable().optional(),
+  tags: z.array(z.string().trim().toLowerCase().min(1).max(40)).max(20).optional(),
+});
+
+export async function updateMedia(workspaceId: string, id: string, patch: z.infer<typeof mediaPatch>) {
+  const m = await getMedia(workspaceId, id);
+  const [row] = await db
+    .update(mediaAssets)
+    .set({
+      ...(patch.altText !== undefined ? { altText: patch.altText || null } : {}),
+      ...(patch.folder !== undefined ? { folder: patch.folder || null } : {}),
+      ...(patch.tags ? { tags: [...new Set(patch.tags.map((t) => t.trim().toLowerCase()).filter(Boolean))] } : {}),
+    })
+    .where(eq(mediaAssets.id, m.id))
+    .returning();
+  return serializeMedia(row!);
+}
+
+export async function mediaFacets(workspaceId: string) {
+  const rows = await db
+    .select({ folder: mediaAssets.folder, tags: mediaAssets.tags })
+    .from(mediaAssets)
+    .where(and(eq(mediaAssets.workspaceId, workspaceId), isNull(mediaAssets.deletedAt)));
+  return { folders: [...new Set(rows.map((r) => r.folder).filter((f): f is string => Boolean(f)))].sort(), tags: [...new Set(rows.flatMap((r) => r.tags))].sort() };
 }
 
 export async function getMedia(workspaceId: string, id: string) {

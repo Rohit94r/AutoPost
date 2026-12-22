@@ -16,6 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { PLATFORMS, type VariantOptions } from "../../../lib/platforms";
+import type { MailSettings } from "../../../lib/mail";
 import type { CraftSnapshot, DmDelivery, DmFollowUp, ProfileInput, ProfileItemScore } from "../../../lib/craft";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -43,6 +44,8 @@ export const socialAccountStatusEnum = pgEnum("social_account_status", [
 ]);
 export const contentStatusEnum = pgEnum("content_status", [
   "draft",
+  "needs_review",
+  "approved",
   "scheduled",
   "publishing",
   "published",
@@ -98,6 +101,9 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+  /** Email me about failed posts, expiring connections and the weekly summary (when email is configured). */
+  emailNotifications: boolean("email_notifications").notNull().default(true),
   timezone: text("timezone").notNull().default("UTC"),
   onboardingCompletedAt: ts("onboarding_completed_at"),
   /** "Get started" guide: steps the user skipped, and whether they hid the guide. */
@@ -165,6 +171,9 @@ export const workspaces = pgTable("workspaces", {
   plan: text("plan").notNull().default("free"),
   documentRetentionDays: integer("document_retention_days").notNull().default(30),
   aiProcessingConsentAt: ts("ai_processing_consent_at"),
+  /** When on, content must be approved by an admin before it can be scheduled or published. */
+  requireApproval: boolean("require_approval").notNull().default(false),
+  stripeCustomerId: text("stripe_customer_id"),
   createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -314,6 +323,9 @@ export const mediaAssets = pgTable(
     originalFilename: text("original_filename").notNull(),
     sha256: text("sha256").notNull(),
     altText: text("alt_text"),
+    /** Library organisation: one folder name and free-form tags. */
+    folder: text("folder"),
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
     createdAt: createdAt(),
     deletedAt: ts("deleted_at"),
   },
@@ -648,6 +660,8 @@ export const engagementItems = pgTable(
     repliedBy: text("replied_by"),
     autopilotRuleId: uuid("autopilot_rule_id"),
     autopilotNote: text("autopilot_note"),
+    /** Team member responsible for replying. */
+    assignedTo: text("assigned_to").references(() => users.id, { onDelete: "set null" }),
     occurredAt: ts("occurred_at").notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -731,6 +745,86 @@ export const directMessages = pgTable(
   ],
 );
 
+
+/* ───────────────────────── Mail auto-reply ───────────────────────── */
+
+/** A connected mailbox (Gmail through Google OAuth). Tokens are AES-256-GCM encrypted and never serialized. */
+export const mailboxes = pgTable(
+  "mailboxes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull().default("gmail"),
+    email: text("email").notNull(),
+    displayName: text("display_name").notNull(),
+    /** connected | paused | needs_reconnect */
+    status: text("status").notNull().default("connected"),
+    accessTokenEnc: text("access_token_enc").notNull(),
+    refreshTokenEnc: text("refresh_token_enc"),
+    tokenExpiresAt: ts("token_expires_at"),
+    scopes: text("scopes").array().notNull().default(sql`'{}'::text[]`),
+    settings: jsonb("settings").$type<MailSettings>().notNull(),
+    /** Only mail that arrived after this is ever answered (set when connecting and when switching on). */
+    listenFrom: ts("listen_from").notNull().defaultNow(),
+    /** Newest message seen; the next sync asks Gmail only for mail after it. */
+    syncCursor: ts("sync_cursor").notNull().defaultNow(),
+    lastSyncedAt: ts("last_synced_at"),
+    lastError: text("last_error"),
+    connectedBy: text("connected_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("mailboxes_unique").on(t.workspaceId, t.provider, t.email), index("mailboxes_status_idx").on(t.status, t.lastSyncedAt)],
+);
+
+/** Inbound emails that auto-reply looked at, with what was decided and what (if anything) was sent. */
+export const emailMessages = pgTable(
+  "email_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    mailboxId: uuid("mailbox_id")
+      .notNull()
+      .references(() => mailboxes.id, { onDelete: "cascade" }),
+    externalId: text("external_id").notNull(),
+    threadId: text("thread_id").notNull(),
+    fromEmail: text("from_email").notNull(),
+    fromName: text("from_name"),
+    subject: text("subject").notNull().default(""),
+    bodyText: text("body_text").notNull().default(""),
+    /** RFC 5322 Message-ID of the inbound email (for In-Reply-To / References). */
+    messageIdHeader: text("message_id_header"),
+    referencesHeader: text("references_header"),
+    /** received | processing | draft | replied | skipped | failed | ignored */
+    status: text("status").notNull().default("received"),
+    /** Why it was skipped, held for approval or failed. */
+    reason: text("reason"),
+    category: text("category"),
+    sentiment: text("sentiment"),
+    draftBody: text("draft_body"),
+    replyBody: text("reply_body"),
+    replyExternalId: text("reply_external_id"),
+    repliedAt: ts("replied_at"),
+    /** auto | user */
+    repliedBy: text("replied_by"),
+    /** Not processed before this (reply delay, business hours). */
+    dueAt: ts("due_at").notNull().defaultNow(),
+    attempts: integer("attempts").notNull().default(0),
+    occurredAt: ts("occurred_at").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("email_messages_unique").on(t.mailboxId, t.externalId),
+    index("email_messages_workspace_idx").on(t.workspaceId, t.status, t.occurredAt),
+    index("email_messages_due_idx").on(t.mailboxId, t.status, t.dueAt),
+    index("email_messages_thread_idx").on(t.mailboxId, t.threadId),
+  ],
+);
 
 export const postAnalytics = pgTable(
   "post_analytics",
@@ -988,3 +1082,223 @@ export const storedFileChunks = pgTable(
   },
   (t) => [primaryKey({ columns: [t.key, t.idx] })],
 );
+
+/* ───────────── Two-factor (better-auth twoFactor plugin) ───────────── */
+
+export const twoFactors = pgTable(
+  "two_factors",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    verified: boolean("verified").default(true),
+    failedVerificationCount: integer("failed_verification_count").default(0),
+    lockedUntil: ts("locked_until"),
+  },
+  (t) => [index("two_factors_user_idx").on(t.userId)],
+);
+
+/* ───────────── Planning & automation ───────────── */
+
+/** Weekly posting slots per connected account ("Mon/Wed/Fri 10:00"). Local wall-clock in `timezone`. */
+export const postingSlots = pgTable(
+  "posting_slots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    socialAccountId: uuid("social_account_id").notNull().references(() => socialAccounts.id, { onDelete: "cascade" }),
+    /** ISO weekday: 1 = Monday … 7 = Sunday. */
+    dayOfWeek: integer("day_of_week").notNull(),
+    /** "HH:mm" 24h wall-clock time. */
+    timeLocal: text("time_local").notNull(),
+    timezone: text("timezone").notNull().default("UTC"),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("posting_slots_unique").on(t.socialAccountId, t.dayOfWeek, t.timeLocal),
+    index("posting_slots_workspace_idx").on(t.workspaceId),
+  ],
+);
+
+/** RSS/Atom sources that turn new entries into drafts (review-first by default). */
+export const feedSources = pgTable(
+  "feed_sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    url: text("url").notNull(),
+    /** Destination accounts that new drafts are prepared for. */
+    socialAccountIds: uuid("social_account_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    /** review = create a draft marked needs_review; auto_schedule = place into the next free slot (explicit opt-in). */
+    mode: text("mode").notNull().default("review"),
+    useAi: boolean("use_ai").notNull().default(true),
+    active: boolean("active").notNull().default(true),
+    lastFetchedAt: ts("last_fetched_at"),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("feed_sources_workspace_idx").on(t.workspaceId), uniqueIndex("feed_sources_url_unique").on(t.workspaceId, t.url)],
+);
+
+/** One row per imported entry; (source, guid) uniqueness is the dedupe guarantee. */
+export const feedItems = pgTable(
+  "feed_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceId: uuid("source_id").notNull().references(() => feedSources.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    guid: text("guid").notNull(),
+    link: text("link"),
+    title: text("title"),
+    contentId: uuid("content_id").references(() => contentItems.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("feed_items_source_guid_unique").on(t.sourceId, t.guid)],
+);
+
+/** Opt-in evergreen recycling: re-queue old published posts on a rule. */
+export const recycleRules = pgTable(
+  "recycle_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    socialAccountId: uuid("social_account_id").notNull().references(() => socialAccounts.id, { onDelete: "cascade" }),
+    minAgeDays: integer("min_age_days").notNull().default(60),
+    maxRepeats: integer("max_repeats").notNull().default(2),
+    /** Only recycle content carrying this tag (e.g. "evergreen"). Null = any published content. */
+    tag: text("tag"),
+    active: boolean("active").notNull().default(true),
+    lastRunAt: ts("last_run_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("recycle_rules_workspace_idx").on(t.workspaceId)],
+);
+
+/** Every recycled repeat. Counting rows per source gives max-repeat enforcement and an audit trail. */
+export const recycleRuns = pgTable(
+  "recycle_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ruleId: uuid("rule_id").notNull().references(() => recycleRules.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    sourceContentId: uuid("source_content_id").notNull().references(() => contentItems.id, { onDelete: "cascade" }),
+    newContentId: uuid("new_content_id").references(() => contentItems.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("recycle_runs_source_idx").on(t.sourceContentId)],
+);
+
+/** Review and discussion thread on a content item. */
+export const contentComments = pgTable(
+  "content_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    contentId: uuid("content_id").notNull().references(() => contentItems.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => users.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("content_comments_content_idx").on(t.contentId, t.createdAt)],
+);
+
+/** Contact / support messages and "notify me about paid plans" interest. Public form, rate-limited. */
+export const contactMessages = pgTable("contact_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull().default("contact"),
+  name: text("name"),
+  email: text("email").notNull(),
+  message: text("message").notNull().default(""),
+  createdAt: createdAt(),
+});
+
+/** Reusable replies for the inbox. */
+export const savedReplies = pgTable(
+  "saved_replies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("saved_replies_workspace_idx").on(t.workspaceId)],
+);
+
+/** CRM-lite: a private note per person (platform + handle) inside one workspace. */
+export const contactNotes = pgTable(
+  "contact_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    platform: platformEnum("platform").notNull(),
+    /** Lower-cased handle, or the platform user id when there is no handle. */
+    contactKey: text("contact_key").notNull(),
+    note: text("note").notNull().default(""),
+    updatedBy: text("updated_by").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("contact_notes_unique").on(t.workspaceId, t.platform, t.contactKey)],
+);
+
+/** Saved hashtag sets and UTM link presets, shared inside a workspace. */
+export const composerPresets = pgTable(
+  "composer_presets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    /** "hashtags" | "utm" */
+    kind: text("kind").notNull(),
+    name: text("name").notNull(),
+    hashtags: text("hashtags").array().notNull().default(sql`'{}'::text[]`),
+    utm: jsonb("utm").$type<Record<string, string>>().notNull().default({}),
+    createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("composer_presets_unique").on(t.workspaceId, t.kind, t.name)],
+);
+
+/** Pending team invitations. Only a hash of the token is stored; the link is shown once. */
+export const workspaceInvites = pgTable(
+  "workspace_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: memberRoleEnum("role").notNull().default("editor"),
+    tokenHash: text("token_hash").notNull().unique(),
+    invitedBy: text("invited_by").references(() => users.id, { onDelete: "set null" }),
+    expiresAt: ts("expires_at").notNull(),
+    acceptedAt: ts("accepted_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("workspace_invites_email_unique").on(t.workspaceId, t.email)],
+);
+
+/** Processed Stripe webhook event ids: the primary key makes delivery idempotent. */
+export const stripeEvents = pgTable("stripe_events", {
+  id: text("id").primaryKey(),
+  type: text("type").notNull(),
+  processedAt: ts("processed_at").notNull().defaultNow(),
+});
+
+/** Optional hosted link-in-bio page (/u/<slug>), one per workspace. */
+export const bioPages = pgTable("bio_pages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull().unique().references(() => workspaces.id, { onDelete: "cascade" }),
+  slug: text("slug").notNull().unique(),
+  title: text("title").notNull(),
+  bio: text("bio").notNull().default(""),
+  links: jsonb("links").$type<{ label: string; url: string }[]>().notNull().default([]),
+  published: boolean("published").notNull().default(false),
+  updatedAt: updatedAt(),
+});

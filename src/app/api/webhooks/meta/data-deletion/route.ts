@@ -1,3 +1,5 @@
+import { limitPublic } from "@/server/http/public";
+import { RATE_LIMITS } from "@/server/rate-limit";
 import { NextResponse } from "next/server";
 import { env } from "@/server/env";
 import { logger } from "@/server/logger";
@@ -11,6 +13,8 @@ export const dynamic = "force-dynamic";
  * (https://developers.facebook.com/docs/development/create-an-app/app-dashboard/data-deletion-callback).
  */
 export async function POST(req: Request) {
+  const limited = await limitPublic(req, RATE_LIMITS.webhook);
+  if (limited) return limited;
   const e = env();
   if (!e.INSTAGRAM_APP_SECRET) return NextResponse.json({ error: "not_configured" }, { status: 503 });
   const form = await req.formData().catch(() => null);

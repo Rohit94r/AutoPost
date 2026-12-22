@@ -13,7 +13,7 @@ export default async function SettingsPage() {
     <>
       <PageHeader eyebrow="Settings" title="Workspace settings" />
       <SettingsNav />
-      <WorkspaceForm ws={{ name: w.name, timezone: w.timezone, documentRetentionDays: w.documentRetentionDays, aiConsent: Boolean(w.aiProcessingConsentAt) }} canEdit={roleAtLeast(ctx.role, "admin")} />
+      <WorkspaceForm ws={{ name: w.name, timezone: w.timezone, documentRetentionDays: w.documentRetentionDays, aiConsent: Boolean(w.aiProcessingConsentAt), requireApproval: w.requireApproval }} canEdit={roleAtLeast(ctx.role, "admin")} />
     </>
   );
 }

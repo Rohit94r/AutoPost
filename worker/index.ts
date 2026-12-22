@@ -3,7 +3,7 @@
  *
  *   publish      executes publishing jobs (delayed BullMQ jobs + sweeper recovery)
  *   documents    document extraction (PDF text / Gemini OCR / vision)
- *   maintenance  sweep (30s), reminders + engagement/autopilot (5m), analytics (30m), tokens (1h), retention (6h)
+ *   maintenance  sweep (30s), mail auto-reply (1m), reminders + engagement/autopilot (5m), feeds (15m), analytics (30m), tokens + recycling (1h), retention (6h), weekly summary (7d)
  *
  * Postgres is the source of truth; BullMQ only provides timely delivery.
  */
@@ -16,7 +16,9 @@ import { closeDb } from "@/server/db";
 import { processDocument } from "@/server/documents/service";
 import { env } from "@/server/env";
 import { logger } from "@/server/logger";
-import { engagement, maintainTokens, retention, scheduleReminders, sweep } from "@/server/maintenance";
+import { engagement, mailAutoReply, maintainTokens, retention, scheduleReminders, sweep, weeklySummary } from "@/server/maintenance";
+import { runDueFeeds } from "@/server/planning/feeds";
+import { runDueRecycling } from "@/server/planning/recycle";
 import { executePublishingJob } from "@/server/publishing/executor";
 import { QUEUES, type DocumentJobData, type PublishJobData } from "@/server/queue";
 import { newRedisConnection } from "@/server/redis";
@@ -51,6 +53,10 @@ async function main() {
     ["reminders", 5 * 60_000],
     ["analytics", 30 * 60_000],
     ["engagement", 5 * 60_000],
+    ["mail", 60_000],
+    ["feeds", 15 * 60_000],
+    ["recycle", 60 * 60_000],
+    ["weekly", 7 * 24 * 60 * 60_000],
     ["tokens", 60 * 60_000],
     ["retention", 6 * 60 * 60_000],
   ];
@@ -69,6 +75,14 @@ async function main() {
           return { posts: await collectDueMetrics(), accounts: await collectAccountStats() };
         case "engagement":
           return engagement();
+        case "mail":
+          return mailAutoReply();
+        case "feeds":
+          return runDueFeeds();
+        case "recycle":
+          return runDueRecycling();
+        case "weekly":
+          return weeklySummary();
         case "tokens":
           return maintainTokens();
         case "retention":

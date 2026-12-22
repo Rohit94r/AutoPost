@@ -26,6 +26,7 @@ interface Item {
   replyText: string | null;
   repliedBy: string | null;
   autopilotNote: string | null;
+  assignedTo: string | null;
   occurredAt: string;
   account: { id: string; displayName: string; username: string | null };
   post: { id: string; text: string | null; url: string | null; thumbnailUrl: string | null } | null;
@@ -45,6 +46,15 @@ export function Inbox({ platforms, initialPlatform, initialPostId, fixedPlatform
   const [status, setStatus] = useState("open");
   const [platform, setPlatform] = useState<Platform | "">(fixedPlatform ?? initialPlatform ?? "");
   const [kind, setKind] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const [sentiment, setSentiment] = useState("");
+  const [late, setLate] = useState(false);
+  const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
+  const [saved, setSaved] = useState<{ id: string; title: string; body: string }[]>([]);
+  useEffect(() => {
+    api<{ members: { id: string; name: string }[] }>("/workspace/members").then((r) => setMembers(r.members)).catch(() => undefined);
+    api<{ replies: { id: string; title: string; body: string }[] }>("/engagement/saved-replies").then((r) => setSaved(r.replies)).catch(() => undefined);
+  }, []);
   const [items, setItems] = useState<Item[] | null>(null);
   const [active, setActive] = useState<Item | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -54,13 +64,16 @@ export function Inbox({ platforms, initialPlatform, initialPostId, fixedPlatform
     if (platform) qs.set("platform", platform);
     if (kind) qs.set("kind", kind);
     if (initialPostId) qs.set("postId", initialPostId);
+    if (assignee) qs.set("assignee", assignee);
+    if (sentiment) qs.set("sentiment", sentiment);
+    if (late) qs.set("waitingHours", "24");
     try {
       return (await api<{ items: Item[] }>(`/engagement?${qs}`)).items;
     } catch (err) {
       toast.error(errorMessage(err));
       return [];
     }
-  }, [status, platform, kind, initialPostId]);
+  }, [status, platform, kind, initialPostId, assignee, sentiment, late]);
 
   useEffect(() => {
     let alive = true;
@@ -126,6 +139,17 @@ export function Inbox({ platforms, initialPlatform, initialPostId, fixedPlatform
           <option value="reply">Thread replies</option>
           <option value="mention">Mentions</option>
         </Select>
+        <Select aria-label="Assignee" className="w-40" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+          <option value="">Anyone</option>
+          <option value="me">Assigned to me</option>
+          <option value="unassigned">Unassigned</option>
+          {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </Select>
+        <Select aria-label="Sentiment" className="w-40" value={sentiment} onChange={(e) => setSentiment(e.target.value)}>
+          <option value="">Any sentiment</option>
+          {["negative", "question", "positive", "neutral", "spam", "abusive"].map((v) => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}</option>)}
+        </Select>
+        <button type="button" aria-pressed={late} onClick={() => setLate(!late)} className={cn("h-10 rounded-xl border px-3 text-sm", late ? "border-amber-300/40 bg-amber-400/15 text-amber-100" : "border-white/10 text-fog")}>Waiting over 24h</button>
         <div className="flex-1" />
         <Button variant="glass" onClick={syncNow} loading={syncing}>
           <RefreshCcw /> Check for new
@@ -175,7 +199,7 @@ export function Inbox({ platforms, initialPlatform, initialPostId, fixedPlatform
           )}
         </GlassCard>
 
-        {active ? <ReplyPanel key={active.id} item={active} onDone={reload} /> : <GlassCard><EmptyState title="Select a comment" /></GlassCard>}
+        {active ? <ReplyPanel key={active.id} item={active} onDone={reload} members={members} saved={saved} onSavedChange={setSaved} /> : <GlassCard><EmptyState title="Select a comment" /></GlassCard>}
       </div>
     </div>
   );
@@ -190,7 +214,23 @@ function Avatar({ item }: { item: Item }) {
   );
 }
 
-function ReplyPanel({ item, onDone }: { item: Item; onDone: () => void }) {
+function ContactNote({ item }: { item: Item }) {
+  const handle = item.authorHandle ?? item.authorName;
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!handle) return;
+    api<{ note: string }>(`/engagement/notes?platform=${item.platform}&handle=${encodeURIComponent(handle)}`).then((r) => setNote(r.note)).catch(() => setNote(""));
+  }, [handle, item.platform]);
+  if (!handle || note === null) return null;
+  return (
+    <div className="mt-4">
+      <label htmlFor="cnote" className="mb-1 block text-xs text-stone">Private note about {item.authorName ?? handle} (only your workspace sees this)</label>
+      <Textarea id="cnote" rows={2} value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} onBlur={() => api("/engagement/notes", { method: "PUT", json: { platform: item.platform, handle, note } }).catch((e) => toast.error(errorMessage(e)))} placeholder="Context, preferences, history…" />
+    </div>
+  );
+}
+
+function ReplyPanel({ item, onDone, members, saved, onSavedChange }: { item: Item; onDone: () => void; members: { id: string; name: string }[]; saved: { id: string; title: string; body: string }[]; onSavedChange: (r: { id: string; title: string; body: string }[]) => void }) {
   const [text, setText] = useState(item.draftReply ?? "");
   const [busy, setBusy] = useState<string | null>(null);
   const canReply = PLATFORM_META[item.platform].can.comments === "read_reply";
@@ -221,6 +261,22 @@ function ReplyPanel({ item, onDone }: { item: Item; onDone: () => void }) {
       toast.error(errorMessage(err));
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function assign(userId: string) {
+    await api(`/engagement/${item.id}/assign`, { method: "POST", json: { userId: userId || null } }).then(() => { toast.success(userId ? "Assigned" : "Unassigned"); onDone(); }).catch((e) => toast.error(errorMessage(e)));
+  }
+
+  async function saveCurrent() {
+    const title = window.prompt("Name this saved reply");
+    if (!title?.trim() || !text.trim()) return;
+    try {
+      const r = await api<{ reply: { id: string; title: string; body: string } }>("/engagement/saved-replies", { method: "POST", json: { title: title.trim(), body: text.trim() } });
+      onSavedChange([r.reply, ...saved]);
+      toast.success("Saved reply added");
+    } catch (err) {
+      toast.error(errorMessage(err));
     }
   }
 
@@ -263,6 +319,15 @@ function ReplyPanel({ item, onDone }: { item: Item; onDone: () => void }) {
         </div>
       )}
 
+      <div className="mt-4 flex items-center gap-2">
+        <label htmlFor="assign" className="text-xs text-stone">Assigned to</label>
+        <Select id="assign" className="h-8 w-44 text-xs" value={item.assignedTo ?? ""} onChange={(e) => assign(e.target.value)}>
+          <option value="">Nobody</option>
+          {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </Select>
+      </div>
+      <ContactNote item={item} />
+
       {item.autopilotNote && (
         <p className="mt-4 flex gap-2 rounded-xl bg-moss/10 px-3 py-2 text-xs text-moss">
           <Bot className="mt-0.5 size-3.5 shrink-0" /> {item.autopilotNote}
@@ -282,7 +347,14 @@ function ReplyPanel({ item, onDone }: { item: Item; onDone: () => void }) {
           <div className="mt-1 text-right text-xs tabular-nums text-stone">
             <span className={len > limit ? "text-dawn" : undefined}>{len}</span>/{limit}
           </div>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {saved.length > 0 && (
+              <Select aria-label="Insert saved reply" className="h-9 w-44 text-xs" value="" onChange={(e) => { const r = saved.find((x) => x.id === e.target.value); if (r) setText(r.body); }}>
+                <option value="">Saved replies…</option>
+                {saved.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+              </Select>
+            )}
+            <Button variant="ghost" size="sm" onClick={saveCurrent} disabled={!text.trim()}>Save as template</Button>
             <Button variant="glass" onClick={suggest} loading={busy === "suggest"} disabled={!!busy}>
               <Sparkles /> Suggest reply
             </Button>

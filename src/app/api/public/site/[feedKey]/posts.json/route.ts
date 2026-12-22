@@ -1,3 +1,5 @@
+import { limitPublic } from "@/server/http/public";
+import { RATE_LIMITS } from "@/server/rate-limit";
 import { NextResponse, type NextRequest } from "next/server";
 import { loadFeed, toJsonFeed } from "@/server/website/feed";
 
@@ -10,6 +12,8 @@ const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods
  * the browser) and renders the posts its own way. Only published posts appear.
  */
 export async function GET(req: NextRequest, { params }: { params: Promise<{ feedKey: string }> }) {
+  const limited = await limitPublic(req, RATE_LIMITS.publicFeed, CORS);
+  if (limited) return limited;
   const { feedKey } = await params;
   const limit = Number(req.nextUrl.searchParams.get("limit") ?? 50) || 50;
   const feed = await loadFeed(feedKey, limit);

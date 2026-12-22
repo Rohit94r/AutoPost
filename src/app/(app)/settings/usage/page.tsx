@@ -3,11 +3,15 @@ import { CardTitle, GlassCard, Notice, PageHeader } from "@/components/ui/misc";
 import { PLANS, type PlanId } from "@/lib/plans";
 import { formatBytes } from "@/lib/utils";
 import { requirePageContext } from "@/server/auth/session";
+import { BillingActions } from "@/components/settings/billing-actions";
+import { billingEnabled } from "@/server/billing/stripe";
+import { roleAtLeast } from "@/server/workspaces/service";
 import { usageSummary } from "@/server/usage/service";
 
 export const metadata = { title: "Usage & plan" };
 
-export default async function UsagePage() {
+export default async function UsagePage({ searchParams }: { searchParams: Promise<{ billing?: string }> }) {
+  const { billing } = await searchParams;
   const ctx = await requirePageContext();
   const u = await usageSummary(ctx.workspace.id);
   const plan = PLANS[(u.plan as PlanId) ?? "free"] ?? PLANS.free;
@@ -43,9 +47,14 @@ export default async function UsagePage() {
           <p className="text-xs uppercase tracking-wider text-stone">Current plan</p>
           <h2 className="mt-1 font-display text-4xl text-white">{plan.name}</h2>
           <p className="mt-1 text-sm text-fog">{plan.description}</p>
-          <Notice tone="info" className="mt-5">
-            Online payments aren&apos;t enabled yet. To change plans, contact your FLOWT administrator. No card is ever requested in-app.
-          </Notice>
+          {billing === "success" && <Notice tone="info" className="mt-5">Thanks! Your plan updates as soon as the payment is confirmed. Refresh in a few seconds.</Notice>}
+          {billingEnabled() ? (
+            <BillingActions plan={u.plan} canManage={roleAtLeast(ctx.role, "admin")} hasCustomer={Boolean(ctx.workspace.stripeCustomerId)} />
+          ) : (
+            <Notice tone="info" className="mt-5">
+              Online payments aren&apos;t enabled on this server. To change plans, contact your FLOWT administrator. No card is ever requested in-app.
+            </Notice>
+          )}
         </GlassCard>
       </div>
     </>

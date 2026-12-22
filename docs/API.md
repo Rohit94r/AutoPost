@@ -19,6 +19,18 @@ Base path: `/api/v1`. All endpoints require a session cookie (from `/api/auth/*`
 
 ## Endpoints
 
+### Mail auto-reply (Gmail)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/mail` | `{ configured, mailboxes[] }`: each with `settings` and `stats`. Tokens are never returned |
+| POST | `/mail/connect` | admin. `{ url }` to Google's consent screen (read + send mail). Redirect target: `/api/v1/mail/callback` |
+| PATCH | `/mail/:id` | admin. `{ settings?: partial, status?: "connected" \| "paused" }`. Missing settings keep their value. Switching auto-reply on (or resuming) starts listening from that moment |
+| DELETE | `/mail/:id` | admin. Revokes the Google grant and deletes the mailbox and its mail history |
+| POST | `/mail/:id/sync` | "Check now": read new mail and answer what is due |
+| POST | `/mail/:id/preview` | dry run: `{ settings?, email: { fromName, fromEmail, subject, body } }` → `{ outcome: send \| approve \| skip, note, reply }`. Sends and saves nothing |
+| GET | `/mail/messages` | `mailboxId?`, `status` (`open` \| `draft` \| `replied` \| `skipped` \| `failed` \| `all`), `page`, `pageSize` |
+| POST | `/mail/messages/:id` | `{ action: "send", body? }` (send the draft, optionally edited), `{ action: "dismiss" }`, `{ action: "regenerate" }` |
+
 ### Account & workspace
 | Method | Path | Notes |
 |---|---|---|
@@ -148,3 +160,35 @@ Base path: `/api/v1`. All endpoints require a session cookie (from `/api/auth/*`
 
 ### Variant options
 `options` on a platform version: `igFormat` (`auto | feed | reel | story`, Instagram), `firstComment` (Instagram, LinkedIn; a reply on X), `title` (WordPress, Your website). X threads need no option: separate posts with a line containing only `---`. A published job whose first comment or later thread posts failed has `lastErrorCode = published_with_warnings`; it is never retried.
+
+
+## Planning & review (added)
+
+| Method | Path | Role | Notes |
+|---|---|---|---|
+| GET/POST | `/api/v1/planning/slots` | viewer / editor | weekly posting slots |
+| DELETE | `/api/v1/planning/slots/:id` | editor | |
+| GET | `/api/v1/planning/next-slot?accountIds=&count=` | viewer | preview free slots |
+| GET | `/api/v1/planning/best-times` | viewer | own-history estimate |
+| GET/POST | `/api/v1/planning/feeds` | viewer / admin | RSS/Atom → drafts |
+| PATCH/DELETE | `/api/v1/planning/feeds/:id` | admin | |
+| POST | `/api/v1/planning/feeds/:id/run` | admin | check now |
+| GET/POST, PATCH/DELETE | `/api/v1/planning/recycle[/:id]` | viewer·admin | evergreen rules |
+| POST | `/api/v1/content/:id/review` | editor (approve: admin) | `submit` / `approve` / `request_changes` |
+| GET/POST | `/api/v1/content/:id/comments` | viewer / editor | |
+| POST | `/api/v1/content/import` | editor | CSV → review drafts |
+| POST | `/api/v1/publishing-jobs` | editor | `mode`: `now` \| `schedule` \| `next_slot` |
+| POST | `/api/v1/admin/jobs/:id/requeue` | ADMIN_EMAILS | audited dead-letter requeue |
+| POST | `/api/contact` | public | contact / plan-interest form |
+
+| GET/PATCH/DELETE | `/api/v1/team`, `/team/invites[/:id]`, `/team/members/:id`, `/team/accept` | viewer·admin | members, invites, roles |
+| GET/POST/DELETE | `/api/v1/engagement/saved-replies[/:id]` | viewer·editor | |
+| GET/PUT | `/api/v1/engagement/notes` | viewer·editor | private contact notes |
+| POST | `/api/v1/engagement/:id/assign` | editor | `{ userId \| null }` |
+| GET/POST/DELETE | `/api/v1/presets[/:id]` | viewer·editor | hashtag sets, UTM presets |
+| PATCH | `/api/v1/account/preferences` | any | email notifications |
+| GET | `/api/v1/analytics/export?days=` | viewer | CSV |
+| POST | `/api/v1/billing/checkout`, `/billing/portal` | admin | Stripe-hosted URLs |
+| POST | `/api/webhooks/stripe` | signature | raw-body HMAC, idempotent by event id |
+| GET/PUT | `/api/v1/bio` | viewer / admin | link-in-bio page |
+| GET/PATCH | `/api/v1/media?q=&folder=&tag=&unused=` , `/media/:id` | viewer / editor | folders, tags, alt text |

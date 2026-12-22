@@ -36,7 +36,7 @@ export function Footer() {
                   </Link>
                 </li>
                 <li>
-                  <Link className="text-foreground/80 transition-colors hover:text-foreground" href="/#pricing">
+                  <Link className="text-foreground/80 transition-colors hover:text-foreground" href="/pricing">
                     Pricing
                   </Link>
                 </li>
@@ -46,8 +46,18 @@ export function Footer() {
                   </Link>
                 </li>
                 <li>
+                  <Link className="text-foreground/80 transition-colors hover:text-foreground" href="/how-it-works">
+                    How it works
+                  </Link>
+                </li>
+                <li>
                   <Link className="text-foreground/80 transition-colors hover:text-foreground" href="/help">
                     Help
+                  </Link>
+                </li>
+                <li>
+                  <Link className="text-foreground/80 transition-colors hover:text-foreground" href="/contact">
+                    Contact
                   </Link>
                 </li>
                 <li>
@@ -100,6 +110,11 @@ export function Footer() {
                 <li>
                   <Link className="text-foreground/80 transition-colors hover:text-foreground" href="/sign-up">
                     WordPress &amp; Web
+                  </Link>
+                </li>
+                <li>
+                  <Link className="text-foreground/80 transition-colors hover:text-foreground" href="/sign-up">
+                    Email (Gmail)
                   </Link>
                 </li>
               </ul>

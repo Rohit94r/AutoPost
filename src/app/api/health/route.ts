@@ -1,3 +1,5 @@
+import { limitPublic } from "@/server/http/public";
+import { RATE_LIMITS } from "@/server/rate-limit";
 import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/server/db";
@@ -6,7 +8,9 @@ import { getRedis } from "@/server/redis";
 export const dynamic = "force-dynamic";
 
 /** Liveness/readiness probe for load balancers. Reveals no configuration details. */
-export async function GET() {
+export async function GET(req: Request) {
+  const limited = await limitPublic(req, RATE_LIMITS.health);
+  if (limited) return limited;
   const checks: Record<string, "ok" | "error" | "not_configured"> = {};
   try {
     await db.execute(sql`select 1`);

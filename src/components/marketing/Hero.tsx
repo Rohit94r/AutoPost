@@ -4,12 +4,13 @@ import React from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { ArrowRight } from "lucide-react";
-import { ColorPlatformTile } from "@/components/marketing/ColorPlatformTile";
+import { ColorPlatformTile, GmailTile } from "@/components/marketing/ColorPlatformTile";
 
 const CYCLE_PLATFORMS = [
   { id: "linkedin" as const, name: "LinkedIn", phrase: "sound native on" },
   { id: "x" as const, name: "X", phrase: "ship threads to" },
   { id: "instagram" as const, name: "Instagram", phrase: "publish reels to" },
+  { id: "gmail" as const, name: "Gmail", phrase: "auto-reply in" },
 ];
 
 export function Hero() {
@@ -22,7 +23,7 @@ export function Hero() {
         className="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground"
       >
         <span className="inline-block size-1.5 rounded-full bg-emerald-400" />
-        <span>LinkedIn, X, Instagram &amp; Website auto-posting</span>
+        <span>Live: LinkedIn, X, Instagram, your website &amp; Gmail auto-reply. More coming soon</span>
       </motion.div>
 
       <motion.h1
@@ -32,7 +33,7 @@ export function Hero() {
         className="font-display text-[2.25rem] leading-[1.06] font-[450] tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.75rem] xl:text-[4.25rem]"
       >
         Write your idea once,{" "}
-        <span className="sr-only">sound native on LinkedIn, X and Instagram</span>
+        <span className="sr-only">sound native on LinkedIn, X and Instagram, and auto-reply in Gmail</span>
         <span aria-hidden="true" className="grid">
           {CYCLE_PLATFORMS.map((p, idx) => (
             <span
@@ -44,11 +45,15 @@ export function Hero() {
                 <span className="text-highlight italic">{p.phrase}</span>
               </span>{" "}
               <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                <ColorPlatformTile
-                  platform={p.id}
-                  className="size-[0.76em] rounded-[0.2em] align-middle"
-                  iconClassName="size-[58%]"
-                />
+                {p.id === "gmail" ? (
+                  <GmailTile className="size-[0.76em] rounded-[0.2em] align-middle" />
+                ) : (
+                  <ColorPlatformTile
+                    platform={p.id}
+                    className="size-[0.76em] rounded-[0.2em] align-middle"
+                    iconClassName="size-[58%]"
+                  />
+                )}
                 <span>{p.name}</span>
               </span>
             </span>
@@ -62,7 +67,7 @@ export function Hero() {
         transition={{ duration: 0.4, delay: 0.12, ease: [0.2, 0, 0, 1] }}
         className="mt-5 max-w-md text-base leading-7 text-balance text-muted-foreground sm:max-w-2xl sm:text-lg"
       >
-        Turn rough notes and documents into accurate, human-sounding posts for LinkedIn, X, Instagram, and your website. Review, schedule, and publish through official APIs.
+        Turn rough notes and documents into accurate, human-sounding posts for LinkedIn, X, Instagram, and your website. Review, schedule, and publish through official APIs, then let FLOWT answer your customer emails in Gmail, in your voice.
       </motion.p>
 
       <motion.div

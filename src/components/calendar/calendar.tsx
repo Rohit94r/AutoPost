@@ -9,7 +9,7 @@ import { Select } from "@/components/ui/field";
 import { GlassCard, Spinner } from "@/components/ui/misc";
 import { PlatformIcon, StatusBadge } from "@/components/ui/platform";
 import { api, errorMessage } from "@/lib/api-client";
-import { PLATFORM_META, PLATFORMS, type Platform } from "@/lib/platforms";
+import { PLATFORM_META, VISIBLE_PLATFORMS, type Platform } from "@/lib/platforms";
 import { formatInZone, zonedLocalToUtc } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -147,7 +147,7 @@ export function Calendar({ timezone }: { timezone: string }) {
         <div className="flex-1" />
         <Select aria-label="Platform filter" className="w-36" value={platform} onChange={(e) => setPlatform(e.target.value as Platform | "")}>
           <option value="">All platforms</option>
-          {PLATFORMS.map((p) => (
+          {VISIBLE_PLATFORMS.map((p) => (
             <option key={p} value={p}>
               {PLATFORM_META[p].label}
             </option>

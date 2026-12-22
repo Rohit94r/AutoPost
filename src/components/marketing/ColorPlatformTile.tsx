@@ -1,5 +1,5 @@
 import React from "react";
-import { PlatformIcon } from "@/components/ui/platform";
+import { MailLogo, PlatformIcon } from "@/components/ui/platform";
 import type { Platform } from "@/lib/platforms";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +39,15 @@ export function ColorPlatformTile({
       )}
     >
       <PlatformIcon platform={platform} className={iconClassName ?? "size-[58%]"} />
+    </span>
+  );
+}
+
+/** Same tile for Gmail, which answers email rather than being a publishing platform. */
+export function GmailTile({ className, iconClassName }: { className?: string; iconClassName?: string }) {
+  return (
+    <span className={cn("inline-grid shrink-0 place-items-center rounded-[0.24em] bg-white shadow-[0_2px_8px_rgb(0_0_0/0.35)]", className ?? "size-8")}>
+      <MailLogo title="Gmail" className={iconClassName ?? "size-[78%]"} />
     </span>
   );
 }

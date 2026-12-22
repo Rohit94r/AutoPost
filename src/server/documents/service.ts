@@ -12,6 +12,7 @@ import { documentExtractions, uploadedDocuments, workspaces, type ExtractedField
 import { env } from "@/server/env";
 import { AppError, badRequest, conflict, notFound } from "@/server/errors";
 import { logger } from "@/server/logger";
+import { scanUpload } from "@/server/media/scan";
 import { DOCUMENT_TYPES, detectAndValidate, safeFilename } from "@/server/media/validate";
 import { notify } from "@/server/notifications/service";
 import { enqueueDocument } from "@/server/queue";
@@ -39,6 +40,7 @@ export async function uploadDocument(input: { workspaceId: string; userId: strin
   const maxBytes = env().DOCUMENT_MAX_MB * 1024 * 1024;
   const data = Buffer.from(await input.file.arrayBuffer());
   const detected = await detectAndValidate(data, input.file, DOCUMENT_TYPES, maxBytes);
+  await scanUpload(data, { filename: input.file.name, mime: detected.mime });
   await assertQuota(input.workspaceId, "document");
   await assertQuota(input.workspaceId, "storage", data.length);
 

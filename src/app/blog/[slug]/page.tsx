@@ -7,8 +7,9 @@ import { Footer } from "@/components/marketing/Footer";
 import { CtaBanner } from "@/components/marketing/FaqAndCta";
 import { blogPosts as staticBlogPosts } from "@/data/blog-posts";
 import { getPost, getPosts, type AentazoPost } from "@/lib/aentazo";
+import { absoluteUrl, jsonLd, SITE_NAME } from "@/lib/site";
+import type { Metadata } from "next";
 
-export const metadata = { title: "Blog article" };
 export const revalidate = 300;
 
 function formatDate(value?: string) {
@@ -30,6 +31,25 @@ export async function generateStaticParams() {
     }
   }
   return staticBlogPosts.map((post) => ({ slug: post.slug }));
+}
+
+async function loadPost(slug: string) {
+  let post: any = null;
+  if (process.env.AENTAZO_API_KEY) post = await getPost(slug);
+  return post ?? staticBlogPosts.find((item) => item.slug === slug) ?? null;
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const post = await loadPost(slug);
+  if (!post) return { title: "Article not found", robots: { index: false } };
+  const description = post.excerpt || post.summary || post.hero || undefined;
+  return {
+    title: post.title,
+    description,
+    alternates: { canonical: `/blog/${slug}` },
+    openGraph: { type: "article", title: post.title, description, url: `/blog/${slug}`, authors: [post.author || `${SITE_NAME} Editorial`] },
+  };
 }
 
 export default async function BlogPostPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -59,6 +79,32 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
 
   return (
     <div className="min-h-dvh bg-site text-foreground">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: jsonLd([
+            {
+              "@context": "https://schema.org",
+              "@type": "BlogPosting",
+              headline: title,
+              description: post.excerpt || post.summary || undefined,
+              author: { "@type": "Organization", name: author },
+              datePublished: Number.isNaN(new Date(post.publishedAt || post.createdAt).getTime()) ? undefined : new Date(post.publishedAt || post.createdAt).toISOString(),
+              mainEntityOfPage: absoluteUrl(`/blog/${slug}`),
+              publisher: { "@type": "Organization", name: SITE_NAME },
+            },
+            {
+              "@context": "https://schema.org",
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                { "@type": "ListItem", position: 1, name: "Home", item: absoluteUrl("/") },
+                { "@type": "ListItem", position: 2, name: "Blog", item: absoluteUrl("/blog") },
+                { "@type": "ListItem", position: 3, name: title, item: absoluteUrl(`/blog/${slug}`) },
+              ],
+            },
+          ]),
+        }}
+      />
       <Header />
 
       <main className="mx-auto max-w-3xl px-4 pt-12 pb-16 sm:px-6 sm:pt-16 lg:px-8">
@@ -98,8 +144,8 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
 
           <div className="mt-10 space-y-8">
             {sections && sections.length > 0 ? (
-              sections.map((section: any) => (
-                <section key={section.heading || Math.random()}>
+              sections.map((section: any, index: number) => (
+                <section key={`${index}-${section.heading ?? ""}`}>
                   {section.heading ? (
                     <h2 className="font-display text-2xl tracking-tight text-foreground sm:text-3xl">{section.heading}</h2>
                   ) : null}

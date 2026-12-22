@@ -6,7 +6,11 @@ import { Footer } from "@/components/marketing/Footer";
 import { blogPosts as staticBlogPosts } from "@/data/blog-posts";
 import { getPosts, type AentazoPost } from "@/lib/aentazo";
 
-export const metadata = { title: "Blog" };
+export const metadata = {
+  title: "Blog",
+  description: "Practical writing on multi-platform publishing, document-to-post workflows and honest social automation.",
+  alternates: { canonical: "/blog", types: { "application/rss+xml": "/blog/rss.xml" } },
+};
 export const revalidate = 300;
 
 function formatDate(value?: string) {

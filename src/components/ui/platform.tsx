@@ -110,6 +110,22 @@ export function PlatformIcon({ platform, className }: { platform: Platform; clas
   );
 }
 
+/** Mail mark (envelope, red/white gradient) for the email auto-reply feature. Not a publishing platform. */
+export function MailLogo({ className, title = "Email" }: { className?: string; title?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={cn("size-8", className)} role="img" aria-label={title}>
+      <defs>
+        <linearGradient id="mail-logo-g" x1="3" y1="4" x2="21" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#ff6b5e" />
+          <stop offset="1" stopColor="#d93025" />
+        </linearGradient>
+      </defs>
+      <rect x="2.5" y="5" width="19" height="14" rx="3" fill="url(#mail-logo-g)" />
+      <path d="m4.5 8 7.5 5.6L19.5 8" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function PlatformBadge({ platform, size = "md", withLabel }: { platform: Platform; size?: "sm" | "md"; withLabel?: boolean }) {
   const color = PLATFORM_META[platform].color;
   return (
@@ -135,6 +151,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   cancelled: { label: "Cancelled", cls: "bg-white/8 text-stone" },
   archived: { label: "Archived", cls: "bg-white/8 text-stone" },
   needs_reconnection: { label: "Needs reconnection", cls: "bg-orange-400/15 text-orange-200" },
+  approved: { label: "Approved", cls: "bg-emerald-400/15 text-emerald-200" },
   needs_review: { label: "Needs review", cls: "bg-amber-400/15 text-amber-200" },
   new: { label: "New", cls: "bg-sky-400/15 text-sky-200" },
   replied: { label: "Replied", cls: "bg-emerald-400/15 text-emerald-200" },

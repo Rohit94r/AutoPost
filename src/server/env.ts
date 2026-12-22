@@ -46,6 +46,16 @@ const schema = z.object({
   RESEND_API_KEY: optional,
   EMAIL_FROM: z.string().default("FLOWT <no-reply@localhost>"),
   REQUIRE_EMAIL_VERIFICATION: bool(false),
+  // Optional Stripe billing (checkout, customer portal, webhook). All four enable it.
+  STRIPE_SECRET_KEY: optional,
+  STRIPE_WEBHOOK_SECRET: optional,
+  STRIPE_PRICE_PRO: optional,
+  STRIPE_PRICE_TEAM: optional,
+  // Optional error monitoring: unhandled server errors are forwarded (message + route only).
+  SENTRY_DSN: optional,
+  // Optional bot protection on sign-in / sign-up (Cloudflare Turnstile). Both keys enable it.
+  TURNSTILE_SITE_KEY: optional,
+  TURNSTILE_SECRET_KEY: optional,
 
   GROQ_API_KEY: optional,
   GEMINI_API_KEY: optional,
@@ -124,6 +134,11 @@ const schema = z.object({
   S3_FORCE_PATH_STYLE: bool(false),
 
   MEDIA_MAX_IMAGE_MB: int(8),
+  // Strip EXIF/GPS metadata from uploaded images (default on).
+  STRIP_IMAGE_METADATA: bool(true),
+  // Optional pluggable malware scan (see src/server/media/scan.ts). Fail-closed when set.
+  MALWARE_SCAN_URL: optional,
+  MALWARE_SCAN_TOKEN: optional,
   MEDIA_MAX_VIDEO_MB: int(200),
   DOCUMENT_MAX_MB: int(15),
   DOCUMENT_RETENTION_DAYS: int(30),

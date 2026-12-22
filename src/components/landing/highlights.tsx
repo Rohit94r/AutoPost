@@ -8,6 +8,7 @@ const TILES = [
   { img: "/images/feature-lake.webp", kicker: "Documents", title: "Turn a certificate into a post in under a minute.", tone: "from-black/70" },
   { img: "/images/app-forest.webp", kicker: "Inbox", title: "Every comment, from every platform, in one place.", tone: "from-black/75" },
   { img: "/images/golden-valley.webp", kicker: "Autopilot", title: "Replies in your voice, even while you sleep.", tone: "from-black/70" },
+  { img: "/images/feature-lake.webp", kicker: "Mail", title: "Customer emails answered in your voice, with your approval or without.", tone: "from-black/70" },
   { img: "/images/cta-bridge.webp", kicker: "Analytics", title: "Real numbers from the platforms, never invented.", tone: "from-black/75" },
   { img: "/images/auth-hills.webp", kicker: "Privacy", title: "Your passwords never touch FLOWT.", tone: "from-black/70" },
 ];

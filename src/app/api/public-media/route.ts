@@ -1,3 +1,5 @@
+import { limitPublic } from "@/server/http/public";
+import { RATE_LIMITS } from "@/server/rate-limit";
 import { NextResponse, type NextRequest } from "next/server";
 import { storage, verifyLocalPublicUrl } from "@/server/storage";
 
@@ -10,6 +12,8 @@ const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", p
  * Only media/derived objects are served; documents are never reachable here.
  */
 export async function GET(req: NextRequest) {
+  const limited = await limitPublic(req, RATE_LIMITS.publicMedia);
+  if (limited) return limited;
   const key = req.nextUrl.searchParams.get("key") ?? "";
   const exp = req.nextUrl.searchParams.get("exp") ?? "";
   const sig = req.nextUrl.searchParams.get("sig") ?? "";

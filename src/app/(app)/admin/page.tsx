@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { AdminRequeue } from "@/components/jobs/admin-requeue";
 import { CardTitle, GlassCard, PageHeader, Stat } from "@/components/ui/misc";
 import { PlatformBadge, StatusBadge } from "@/components/ui/platform";
 import { timeAgo } from "@/lib/utils";
@@ -87,7 +88,7 @@ export default async function AdminPage() {
         </GlassCard>
       </div>
       <GlassCard className="mt-4">
-        <CardTitle>Recent failures</CardTitle>
+        <CardTitle description="Dead-letter view. Requeue is audited; unknown outcomes need confirmation that the post is not live.">Failed jobs</CardTitle>
         <ul className="divide-y divide-white/6">
           {o.recentFailures.map((f) => (
             <li key={f.id} className="flex items-center gap-3 py-2.5 text-sm">
@@ -96,9 +97,22 @@ export default async function AdminPage() {
               <span className="min-w-0 flex-1 truncate text-fog">{f.message}</span>
               <code className="text-xs text-stone">{f.correlationId.slice(0, 8)}</code>
               <span className="text-xs text-stone">{timeAgo(f.updatedAt)}</span>
+              <AdminRequeue jobId={f.id} safeToRetry={f.safeToRetry} />
             </li>
           ))}
           {o.recentFailures.length === 0 && <li className="py-3 text-sm text-fog">No failures. 🌿</li>}
+        </ul>
+      </GlassCard>
+      <GlassCard className="mt-4">
+        <CardTitle description="Contact form and paid-plan interest (public, rate-limited).">Inbox</CardTitle>
+        <ul className="divide-y divide-white/6">
+          {o.contactInbox.map((m) => (
+            <li key={m.id} className="py-2.5 text-sm">
+              <p className="text-mist">{m.kind === "plan_interest" ? "Wants paid plan updates" : m.message}</p>
+              <p className="text-xs text-stone">{m.email} · {timeAgo(m.createdAt)}</p>
+            </li>
+          ))}
+          {o.contactInbox.length === 0 && <li className="py-3 text-sm text-fog">No messages yet.</li>}
         </ul>
       </GlassCard>
     </>

@@ -2,22 +2,34 @@ import React from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronRight } from "lucide-react";
 
-const FAQS = [
+export const FAQS = [
   {
     q: "How do accounts connect?",
     a: "Through each platform's official OAuth screen (or Application Password / signed webhook for your website). FLOWT never sees your social passwords, and tokens are encrypted with AES-256-GCM on the server.",
   },
   {
     q: "Which platforms are live right now?",
-    a: "LinkedIn, X, Instagram, and your Website (WordPress & custom webhooks) are fully live end-to-end. Additional networks like Threads, Facebook, YouTube, and TikTok are on our roadmap and marked Coming soon inside the app.",
+    a: "LinkedIn, X, Instagram, and your Website (WordPress & custom webhooks) are live for publishing, and Gmail is live for email auto-reply. Additional networks like Threads, YouTube, and TikTok are on our roadmap and marked Coming soon inside the app.",
   },
   {
     q: "Will AI invent metrics or achievements?",
     a: "No. Prompts are grounded in your input and uploaded documents, and drafts are checked for figures not present in your source. You always review and approve before anything is published.",
   },
   {
+    q: "How does email auto-reply work?",
+    a: "Connect your Gmail account through Google sign-in and grant the mail permission. FLOWT drafts replies to customer emails in your brand voice, using the tone, signature, business hours and daily limit you set. You can approve each reply first or let it send automatically. Newsletters, no-reply senders and other automated mail are never answered. Gmail is the only mailbox supported for now.",
+  },
+  {
+    q: "What does it cost?",
+    a: "FLOWT is free during beta and there is no checkout yet. The pricing page shows the limits each planned tier will have; if you want to hear when paid plans open, leave your email there.",
+  },
+  {
+    q: "Can I export or delete my data?",
+    a: "Yes. Workspace data exports as JSON from Settings, and you can delete your account from Settings, which removes workspaces you solely own, stored files and connected-account tokens.",
+  },
+  {
     q: "What happens if one platform fails?",
-    a: "Every destination is tracked as an independent job. If LinkedIn succeeds and another channel fails, you see the exact error and can retry only the failed destination.",
+    a: "Every destination is tracked as an independent job. If LinkedIn succeeds and another channel fails, you see the exact error and can retry only the failed destination. If a request is interrupted, FLOWT asks you to verify on the platform before retrying so nothing is posted twice.",
   },
 ];
 

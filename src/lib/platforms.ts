@@ -32,8 +32,12 @@ export type FocusPlatform = (typeof FOCUS_PLATFORMS)[number];
 
 export const isFocusPlatform = (p: Platform): p is FocusPlatform => (FOCUS_PLATFORMS as readonly Platform[]).includes(p);
 
-/** Live platforms that aren't part of the current focus — shown as "Coming soon". */
-export const COMING_SOON_PLATFORMS = PLATFORMS.filter((p) => !isFocusPlatform(p));
+/** Platforms not offered or advertised for now. Their code stays, so listing them again is a one-line change. */
+export const HIDDEN_PLATFORMS: readonly Platform[] = ["facebook"];
+export const VISIBLE_PLATFORMS = PLATFORMS.filter((p) => !HIDDEN_PLATFORMS.includes(p));
+
+/** Visible platforms that aren't part of the current focus — shown as "Coming soon". */
+export const COMING_SOON_PLATFORMS = VISIBLE_PLATFORMS.filter((p) => !isFocusPlatform(p));
 
 export interface PlatformLimits {
   maxChars: number;

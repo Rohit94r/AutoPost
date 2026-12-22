@@ -7,6 +7,7 @@ import { purgeExpiredDocumentFiles } from "@/server/documents/service";
 import { archiveStaleItems, runAutopilot, syncDueAccounts } from "@/server/engagement/service";
 import { purgeOldIdempotencyKeys } from "@/server/http/idempotency";
 import { logger } from "@/server/logger";
+import { runMailAutoReply } from "@/server/mail/service";
 import { sendDueFollowUps } from "@/server/messaging/service";
 import { notify } from "@/server/notifications/service";
 import { markAccount, purgeExpiredStates, refreshAccount } from "@/server/oauth/service";
@@ -92,6 +93,11 @@ export async function engagement() {
   return { ...sync, ...autopilot, followUps };
 }
 
+/** Every minute or two: read new mail for mailboxes with auto-reply on and answer what is due. */
+export async function mailAutoReply() {
+  return runMailAutoReply();
+}
+
 /** Every few hours: retention + housekeeping. */
 export async function retention(now = new Date()) {
   const files = await purgeExpiredDocumentFiles();
@@ -104,4 +110,36 @@ export async function retention(now = new Date()) {
   await purgeOldIdempotencyKeys();
   await archiveStaleItems();
   return { documentFilesPurged: files, abandonedUploadParts: abandoned.length };
+}
+
+/**
+ * Weekly summary email to opted-in owners/admins: what published and what failed in the last 7 days.
+ * Counts come straight from publishing_jobs; nothing is estimated. Skipped silently when email isn't configured.
+ */
+export async function weeklySummary(now = new Date()) {
+  const { emailConfigured, sendMail } = await import("@/server/mailer");
+  if (!emailConfigured()) return { sent: 0 };
+  const { env } = await import("@/server/env");
+  const { users, workspaceMembers, workspaces } = await import("@/server/db/schema");
+  const { sql, inArray } = await import("drizzle-orm");
+  const since = new Date(now.getTime() - 7 * DAY);
+  const stats = await db
+    .select({ workspaceId: publishingJobs.workspaceId, published: sql<number>`count(*) filter (where ${publishingJobs.status} = 'published')::int`, failed: sql<number>`count(*) filter (where ${publishingJobs.status} in ('failed','needs_reconnection'))::int` })
+    .from(publishingJobs)
+    .where(sql`${publishingJobs.updatedAt} >= ${since}`)
+    .groupBy(publishingJobs.workspaceId);
+  const active = stats.filter((s) => s.published + s.failed > 0);
+  if (!active.length) return { sent: 0 };
+  const recipients = await db
+    .select({ email: users.email, workspaceId: workspaceMembers.workspaceId, name: workspaces.name })
+    .from(workspaceMembers)
+    .innerJoin(users, eq(users.id, workspaceMembers.userId))
+    .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+    .where(and(inArray(workspaceMembers.workspaceId, active.map((a) => a.workspaceId)), inArray(workspaceMembers.role, ["owner", "admin"]), eq(users.emailNotifications, true)));
+  let sent = 0;
+  for (const r of recipients) {
+    const s = active.find((a) => a.workspaceId === r.workspaceId)!;
+    await sendMail({ to: r.email, subject: `Your week on FLOWT: ${s.published} published${s.failed ? `, ${s.failed} need attention` : ""}`, text: `${r.name}, last 7 days:\n- Published: ${s.published}\n- Failed or needing reconnection: ${s.failed}\n\nOpen FLOWT: ${env().APP_BASE_URL}/history\n\nTurn this off in Settings → Account & security.`, html: `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;padding:24px"><h2>${r.name.replace(/</g, "&lt;")}: your week</h2><p>Published: <b>${s.published}</b><br/>Failed or needing reconnection: <b>${s.failed}</b></p><p><a href="${env().APP_BASE_URL}/history">Open FLOWT</a></p></div>` }).then(() => sent++).catch(() => undefined);
+  }
+  return { sent };
 }

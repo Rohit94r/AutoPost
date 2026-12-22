@@ -185,12 +185,17 @@ export const inboxQuery = z.object({
   accountId: z.string().uuid().optional(),
   postId: z.string().uuid().optional(),
   kind: z.enum(["comment", "reply", "mention"]).optional(),
+  /** "me", "unassigned" or a member user id. */
+  assignee: z.string().max(64).optional(),
+  sentiment: z.enum(["positive", "question", "neutral", "negative", "abusive", "spam"]).optional(),
+  /** SLA filter: only items waiting at least this many hours without a reply. */
+  waitingHours: z.coerce.number().int().min(1).max(720).optional(),
   q: z.string().max(200).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(30),
 });
 
-export async function listInbox(workspaceId: string, q: z.infer<typeof inboxQuery>) {
+export async function listInbox(workspaceId: string, q: z.infer<typeof inboxQuery>, viewerId?: string) {
   const conds: (SQL | undefined)[] = [eq(engagementItems.workspaceId, workspaceId), ne(engagementItems.status, "own")];
   if (q.status === "open") conds.push(inArray(engagementItems.status, ["new", "needs_review"]));
   else if (q.status !== "all") conds.push(eq(engagementItems.status, q.status));
@@ -198,6 +203,14 @@ export async function listInbox(workspaceId: string, q: z.infer<typeof inboxQuer
   if (q.accountId) conds.push(eq(engagementItems.socialAccountId, q.accountId));
   if (q.postId) conds.push(eq(engagementItems.publishedPostId, q.postId));
   if (q.kind) conds.push(eq(engagementItems.kind, q.kind));
+  if (q.assignee === "unassigned") conds.push(isNull(engagementItems.assignedTo));
+  else if (q.assignee === "me" && viewerId) conds.push(eq(engagementItems.assignedTo, viewerId));
+  else if (q.assignee && q.assignee !== "me") conds.push(eq(engagementItems.assignedTo, q.assignee));
+  if (q.sentiment) conds.push(eq(engagementItems.sentiment, q.sentiment));
+  if (q.waitingHours) {
+    conds.push(inArray(engagementItems.status, ["new", "needs_review"]));
+    conds.push(lt(engagementItems.occurredAt, new Date(Date.now() - q.waitingHours * 3600_000)));
+  }
   if (q.q) conds.push(ilike(engagementItems.text, `%${q.q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`));
   const where = and(...conds);
   const [rows, [total]] = await Promise.all([

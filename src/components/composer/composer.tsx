@@ -2,7 +2,10 @@
 import { AlertTriangle, CalendarClock, Check, ClipboardCopy, ExternalLink, FileScan, FileUp, Gauge, Hash, ImagePlus, ListOrdered, Lock, Save, Send, Sparkles, Undo2, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ReviewPanel } from "./review-panel";
+import { PresetPicker, type Preset } from "./presets";
+import { applyUtm } from "@/lib/utm";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, TagInput, Textarea } from "@/components/ui/field";
@@ -35,6 +38,7 @@ import { checkQuality } from "@/lib/quality";
 import { COMMON_TIMEZONES } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { EMOJI, HASHTAG_PREF, LENGTHS, TONES, TONE_LABEL, type WritingControls } from "@/lib/writing";
+import { CaptionSuggestions, type CaptionSuggestion } from "./caption-suggestions";
 import { DiffDialog, type RewriteResult } from "./diff-dialog";
 import { DocumentImport } from "./document-import";
 import { ImageLab } from "./image-lab";
@@ -88,7 +92,7 @@ interface Autofill {
   undo?: { title: string; body: string; variants: Partial<Record<Platform, VariantState>>; platforms: Platform[] };
 }
 
-type Mode = "now" | "schedule";
+type Mode = "now" | "schedule" | "next_slot";
 export type Tool = "document" | "image";
 interface Critique {
   score: number;
@@ -114,6 +118,22 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
   const [controls, setControls] = useState<Partial<WritingControls>>({ tone: undefined, length: "medium", emoji: undefined, hashtags: undefined });
   const [selectedAccounts, setSelectedAccounts] = useState<string[]>(accounts.filter((a) => a.status === "connected" && platforms.includes(a.platform)).map((a) => a.id));
   const [mode, setMode] = useState<Mode>("schedule");
+  // undefined = loading, null = no slots, string = ISO time of the next free slot.
+  const [presets, setPresets] = useState<Preset[]>([]);
+  useEffect(() => {
+    api<{ presets: Preset[] }>("/presets").then((r) => setPresets(r.presets)).catch(() => undefined);
+  }, []);
+  const [slotPreview, setSlotPreview] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (mode !== "next_slot" || !selectedAccounts.length) return;
+    let alive = true;
+    api<{ times: string[] }>(`/planning/next-slot?accountIds=${selectedAccounts.join(",")}`)
+      .then((r) => alive && setSlotPreview(r.times[0] ?? null))
+      .catch(() => alive && setSlotPreview(null));
+    return () => {
+      alive = false;
+    };
+  }, [mode, selectedAccounts]);
   const [when, setWhen] = useState(defaultScheduleLocal);
   const [tz, setTz] = useState(timezone);
   const [busy, setBusy] = useState<null | string>(null);
@@ -170,6 +190,16 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
     } finally {
       setBusy(null);
     }
+  }
+
+  function useSuggestion(s: CaptionSuggestion) {
+    setBody(s.idea);
+    setVariants((v) => {
+      const next = { ...v };
+      for (const x of s.variants) if (!lockedPlatforms.has(x.platform)) next[x.platform] = { ...(v[x.platform] ?? { includeMedia: true }), body: x.text, hashtags: x.hashtags, aiGenerated: true } as VariantState;
+      return next;
+    });
+    toast.success("Caption added. Edit it as you like.");
   }
 
   async function runRewrite(operation: string, target: Platform | "master") {
@@ -339,7 +369,7 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
         json: { contentId: id, targets: selectedAccounts.map((socialAccountId) => ({ socialAccountId })), mode, scheduledAtLocal: mode === "schedule" ? when : undefined, timezone: tz },
       });
       idemKey.current = null;
-      if (r.jobs.length) toast.success(mode === "now" ? `Publishing to ${r.jobs.length} destination${r.jobs.length > 1 ? "s" : ""}…` : `Scheduled for ${when.replace("T", " ")} (${tz})`);
+      if (r.jobs.length) toast.success(mode === "now" ? `Publishing to ${r.jobs.length} destination${r.jobs.length > 1 ? "s" : ""}…` : mode === "next_slot" ? "Added to the next free slot" : `Scheduled for ${when.replace("T", " ")} (${tz})`);
       if (r.skipped.length) toast.message(`${r.skipped.length} destination(s) skipped: ${r.skipped[0]!.reason}`);
       router.push(mode === "now" ? `/history?content=${id}` : "/queue");
       router.refresh();
@@ -365,6 +395,7 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       {/* Left: source + settings */}
       <div className="space-y-4">
+        {contentId && <ReviewPanel contentId={contentId} status={initial.status} isAdmin={isAdmin} canEdit />}
         <GlassCard>
           <div className="mb-3 flex items-center gap-3">
             <Input aria-label="Internal label" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Internal label (only you see this)" className="h-9 border-transparent bg-transparent px-0 text-lg font-semibold focus:bg-black/20 focus:px-3" />
@@ -415,9 +446,11 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
               )}
             </div>
           )}
+          {aiAvailable && <CaptionSuggestions platforms={platforms} mediaIds={media.map((m) => m.id)} aiBase={aiBase} disabled={!!busy || !!readingNow} onUse={useSuggestion} />}
           <Field label="Main content: your idea, notes or full draft" htmlFor="master">
             <Textarea id="master" rows={7} value={body} onChange={(e) => setBody(e.target.value)} placeholder="e.g. Finished my Google Data Analytics certificate: 8 courses, capstone on why bike-share riders churn. Learned SQL + R properly for the first time." />
           </Field>
+          {aiAvailable && platforms.length > 0 && !body.trim() && <p className="mt-2 text-xs text-fog">Nothing to write? Use &ldquo;Suggest captions for me&rdquo; above.</p>}
           <div className={cn("mt-3 flex flex-wrap items-center gap-2", !aiAvailable && !isAdmin && "hidden")}>
             <Button onClick={generate} loading={busy === "generate"} disabled={!aiAvailable || !!busy}>
               <Sparkles /> Generate platform versions
@@ -497,6 +530,7 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
             </div>
             <Field label="Link (optional)" htmlFor="link" hint="Added to LinkedIn and X posts. Instagram captions can't have clickable links.">
               <Input id="link" type="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://" />
+              <PresetPicker kind="utm" presets={presets} onChange={setPresets} current={{ link: linkUrl }} onApply={(p) => setLinkUrl(applyUtm(linkUrl, p.utm))} />
             </Field>
             <Field label="Call to action (optional)" htmlFor="cta">
               <Input id="cta" value={cta} onChange={(e) => setCta(e.target.value)} placeholder="Read the case study" />
@@ -601,6 +635,7 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="min-w-56 flex-1">
                         <TagInput value={v.hashtags} onChange={(h) => setVariant(p, { hashtags: h })} placeholder="Hashtags (without #)" />
+                        <PresetPicker kind="hashtags" presets={presets} onChange={setPresets} current={{ hashtags: v.hashtags }} onApply={(pr) => setVariant(p, { hashtags: [...new Set([...v.hashtags, ...pr.hashtags])] })} />
                       </div>
                       <Button size="sm" variant="glass" onClick={() => hashtags(p)} loading={busy === "tags"} disabled={!aiAvailable || locked || !!busy}>
                         <Hash /> Suggest
@@ -725,12 +760,17 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
 
           <div className="mt-4 flex flex-wrap items-end gap-3">
             <div className="inline-flex rounded-xl bg-black/30 p-1" role="radiogroup" aria-label="Publishing mode">
-              {(["schedule", "now"] as const).map((m) => (
+              {(["schedule", "next_slot", "now"] as const).map((m) => (
                 <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={cn("rounded-lg px-3 py-1.5 text-sm", mode === m ? "bg-white/15 text-white" : "text-fog")}>
-                  {m === "now" ? "Publish now" : "Schedule"}
+                  {m === "now" ? "Publish now" : m === "next_slot" ? "Next slot" : "Schedule"}
                 </button>
               ))}
             </div>
+            {mode === "next_slot" && (
+              <p className="max-w-xs pb-2 text-sm text-fog" aria-live="polite">
+                {slotPreview === undefined ? "Finding the next free slot…" : slotPreview ? `Goes out ${new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short", timeZone: tz }).format(new Date(slotPreview))} (${tz})` : <>No slots set for the selected accounts. <a href="/planning" className="underline">Set a weekly schedule</a>.</>}
+              </p>
+            )}
             {mode === "schedule" && (
               <>
                 <Field label="Date & time" htmlFor="when" className="w-52">
@@ -760,7 +800,7 @@ export function Composer({ initial, accounts, brands, timezone, defaultScheduleL
               <Save /> Save draft
             </Button>
             <Button onClick={publish} loading={busy === "publish"} disabled={!!busy || !selectedAccounts.length || blocking.some((b) => selectedAccounts.some((id) => accounts.find((a) => a.id === id)?.platform === b.p))}>
-              {mode === "now" ? <Send /> : <CalendarClock />} {mode === "now" ? "Publish now" : "Schedule"}
+              {mode === "now" ? <Send /> : <CalendarClock />} {mode === "now" ? "Publish now" : mode === "next_slot" ? "Add to next slot" : "Schedule"}
             </Button>
           </div>
         </GlassCard>

@@ -27,9 +27,9 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   );
 }
 
-export function Switch({ checked, onCheckedChange, id, label }: { checked: boolean; onCheckedChange: (v: boolean) => void; id?: string; label?: string }) {
+export function Switch({ checked, onCheckedChange, id, label, disabled }: { checked: boolean; onCheckedChange: (v: boolean) => void; id?: string; label?: string; disabled?: boolean }) {
   return (
-    <S.Root id={id} checked={checked} onCheckedChange={onCheckedChange} aria-label={label} className="relative h-6 w-11 shrink-0 cursor-pointer rounded-full bg-white/15 transition data-[state=checked]:bg-moss-strong/80">
+    <S.Root id={id} checked={checked} onCheckedChange={onCheckedChange} aria-label={label} disabled={disabled} className="relative h-6 w-11 shrink-0 cursor-pointer rounded-full disabled:cursor-not-allowed disabled:opacity-50 bg-white/15 transition data-[state=checked]:bg-moss-strong/80">
       <S.Thumb className="block size-5 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[22px]" />
     </S.Root>
   );

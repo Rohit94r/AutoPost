@@ -1,3 +1,5 @@
+import { limitPublic } from "@/server/http/public";
+import { RATE_LIMITS } from "@/server/rate-limit";
 // app/api/aentazo/route.ts — Aentazo calls this when content is published
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
@@ -17,6 +19,8 @@ function validSignature(raw: string, header: string | null, secret: string) {
 }
 
 export async function POST(req: Request) {
+  const limited = await limitPublic(req, RATE_LIMITS.webhook);
+  if (limited) return limited;
   const secret = process.env.AENTAZO_WEBHOOK_SECRET;
   if (!secret) {
     return Response.json({ error: "AENTAZO_WEBHOOK_SECRET not set" }, { status: 500 });

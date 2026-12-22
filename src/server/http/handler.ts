@@ -28,6 +28,8 @@ const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  */
 export function assertSameOrigin(req: Request) {
   if (!MUTATING.has(req.method)) return;
+  // Browsers label cross-site requests; reject them outright even if Origin is absent or spoofed upstream.
+  if (req.headers.get("sec-fetch-site") === "cross-site") throw forbidden("Cross-origin request rejected");
   const origin = req.headers.get("origin");
   const allowed = new URL(env().APP_BASE_URL).origin;
   const self = new URL(req.url).origin;

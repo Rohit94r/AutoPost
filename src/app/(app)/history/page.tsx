@@ -6,7 +6,7 @@ import { RetryFailed } from "@/components/jobs/retry-all";
 import { Button } from "@/components/ui/button";
 import { EmptyState, GlassCard, PageHeader } from "@/components/ui/misc";
 import { Badge, PlatformBadge, StatusBadge } from "@/components/ui/platform";
-import { PLATFORM_META, PLATFORMS, type Platform } from "@/lib/platforms";
+import { PLATFORM_META, PLATFORMS, VISIBLE_PLATFORMS, type Platform } from "@/lib/platforms";
 import { cn, formatBytes, timeAgo } from "@/lib/utils";
 import { requirePageContext } from "@/server/auth/session";
 import { getContent, listContent, listQuery } from "@/server/content/service";
@@ -218,7 +218,7 @@ async function Activity({ workspaceId, timezone, sp }: { workspaceId: string; ti
             ))}
           </nav>
           <nav className="inline-flex flex-wrap gap-1 rounded-xl bg-black/25 p-1" aria-label="Platform filter">
-            {[undefined, ...PLATFORMS].map((p) => (
+            {[undefined, ...VISIBLE_PLATFORMS].map((p) => (
               <Link key={p ?? "all"} href={logHref({ status: sp.status, platform: p })} className={cn("rounded-lg px-3 py-1.5 text-sm", platform === p ? "bg-white/12 text-white" : "text-fog hover:text-white")}>
                 {p ? PLATFORM_META[p].label : "All platforms"}
               </Link>

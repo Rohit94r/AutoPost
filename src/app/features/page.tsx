@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, Bot, CheckCircle2, FileCheck2, Globe, Inbox, Layers, ShieldCheck } from "lucide-react";
+import { ArrowRight, Bot, Mail, CheckCircle2, FileCheck2, Globe, Inbox, Layers, ShieldCheck } from "lucide-react";
 import { Header } from "@/components/marketing/Header";
 import { Footer } from "@/components/marketing/Footer";
 import { CtaBanner } from "@/components/marketing/FaqAndCta";
@@ -29,6 +29,11 @@ const FEATURE_GROUPS = [
     icon: Bot,
     title: "Autopilot with guardrails",
     text: "Draft-first AI reply suggestions tuned to your brand voice. Keep human approval on until you trust a rule.",
+  },
+  {
+    icon: Mail,
+    title: "Email auto-reply (Gmail)",
+    text: "Connect Gmail and answer customer emails in your voice, with your tone, signature, business hours and daily limit. Approve each reply or let it run. Newsletters and no-reply mail are skipped.",
   },
 ];
 

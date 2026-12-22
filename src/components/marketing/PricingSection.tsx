@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { PLANS, type PlanId } from "@/lib/plans";
 import { formatBytes } from "@/lib/utils";
+import { ContactForm } from "./ContactForm";
 
 const PLAN_TIERS: {
   id: PlanId;
@@ -17,7 +18,7 @@ const PLAN_TIERS: {
   { id: "team", monthly: 49, yearly: 39, bar: 1 },
 ];
 
-export function PricingSection() {
+export function PricingSection({ billingLive = false }: { billingLive?: boolean }) {
   const [period, setPeriod] = useState<"month" | "year">("month");
   const [planIndex, setPlanIndex] = useState(1);
   const id = useId();
@@ -43,7 +44,7 @@ export function PricingSection() {
             Simple plans that scale with you
           </h2>
           <p className="mt-3 text-pretty text-muted-foreground sm:text-base">
-            Start free with LinkedIn, X, Instagram, and your website. Upgrade only when your volume grows.
+            {billingLive ? "Start free and upgrade when your volume grows. Payments are handled by Stripe; cancel anytime from the billing portal." : "FLOWT is free during beta. Paid plans and billing are not live yet; the limits below are what each tier will include."}
           </p>
         </header>
 
@@ -85,7 +86,7 @@ export function PricingSection() {
                     className="sr-only"
                   />
                   Yearly
-                  <span className="text-xs font-normal text-emerald-600 dark:text-emerald-400">Save 20%</span>
+                  <span className="text-xs font-normal text-muted-foreground">planned</span>
                 </label>
               </fieldset>
             </div>
@@ -136,13 +137,20 @@ export function PricingSection() {
           <div className="flex flex-col justify-between border-t border-border/60 bg-site/70 p-6 sm:p-9 lg:border-t-0 lg:border-l">
             <div>
               <div className="flex items-baseline gap-1.5">
-                <span className="font-display text-5xl tracking-tight tabular-nums text-foreground">
-                  {price === 0 ? "$0" : `$${price}`}
-                </span>
-                <span className="text-sm text-muted-foreground">/ month</span>
+                {billingLive ? (
+                  <>
+                    <span className="font-display text-5xl tracking-tight tabular-nums text-foreground">{price === 0 ? "$0" : `$${price}`}</span>
+                    <span className="text-sm text-muted-foreground">/ month</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-display text-5xl tracking-tight text-foreground">Free</span>
+                    <span className="text-sm text-muted-foreground">during beta</span>
+                  </>
+                )}
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                {price === 0 ? "No card required" : period === "year" ? "Billed annually" : "Billed monthly, cancel anytime"}
+                {price === 0 ? "No card required" : billingLive ? (period === "year" ? "Billed annually" : "Billed monthly, cancel anytime") : `Planned price: $${price}/mo${period === "year" ? " billed annually" : ""}. Not charged today; there is no checkout yet.`}
               </p>
 
               <ul className="mt-6 space-y-2.5">
@@ -161,9 +169,15 @@ export function PricingSection() {
               href="/sign-up"
               className="mt-8 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/85"
             >
-              Start with {plan.name}
+              Start free
               <ArrowRight className="size-4" />
             </Link>
+            {price > 0 && !billingLive && (
+              <div className="mt-4">
+                <p className="mb-2 text-xs text-muted-foreground">Want to know when {plan.name} opens?</p>
+                <ContactForm kind="plan_interest" />
+              </div>
+            )}
           </div>
         </div>
       </div>

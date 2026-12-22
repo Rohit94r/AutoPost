@@ -1,3 +1,5 @@
+import { limitPublic } from "@/server/http/public";
+import { RATE_LIMITS } from "@/server/rate-limit";
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { runAutopilot } from "@/server/engagement/service";
@@ -34,6 +36,8 @@ export function GET(req: NextRequest) {
  * session. Everything is stored before we answer; DMs and AI replies run after the 200 response.
  */
 export async function POST(req: Request) {
+  const limited = await limitPublic(req, RATE_LIMITS.webhook);
+  if (limited) return limited;
   const secrets = webhookSecrets();
   if (!secrets.length) return NextResponse.json({ error: "not_configured" }, { status: 503 });
   const raw = await req.text();

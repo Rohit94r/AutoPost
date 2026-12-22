@@ -33,7 +33,7 @@ Detailed docs live in [`docs/`](docs/), including [Engagement](docs/ENGAGEMENT.m
 
 ## Feature overview
 
-The app sidebar is organised around the work: **Create** (Dashboard, Create post, Apps ▾ with one page per connected app), **Engage** (Inbox with Comments + Autopilot), **Publish** (Calendar, Queue, History, Analytics) and **Workspace** (Accounts, Brand voice, Settings, Help).
+The app sidebar is organised around the work: **Create** (Dashboard, Create post, Apps ▾ with one page per connected app), **Engage** (Inbox with Comments + Autopilot, Mail auto-reply), **Publish** (Calendar, Queue, History, Analytics) and **Workspace** (Accounts, Brand voice, Settings, Help).
 
 | Module | What it does |
 |---|---|
@@ -47,6 +47,7 @@ The app sidebar is organised around the work: **Create** (Dashboard, Create post
 | **Media** | Validated uploads, image metadata + thumbnails, reuse, deletion, per-platform media validation, signed public URLs for platforms that fetch media (Instagram). |
 | **Publishing engine** | One job per destination account. Durable in Postgres, executed on Vercel by a once-a-minute scheduler (`/api/cron/tick`) or, self-hosted, by a persistent BullMQ worker. Idempotency keys, atomic claims, bounded exponential backoff, permanent-error detection, reconnection states, partial success, cancellation. |
 | **Inbox → Comments** | Comments, replies and mentions from every supporting platform, linked to the post they're on. Reply from the web and it posts on the platform; AI-suggested replies. |
+| **Mail auto-reply** | Connect Gmail (Google sign-in, read + send only). New customer emails get a reply in your brand voice from the business facts you supply: tone, language, greeting, signature, reply delay, business hours, daily caps, allow/block lists and "always ask me first" keywords. Approve each reply, or let it send on its own. Never answers newsletters, bots or mail from before it was switched on; refunds, legal topics, upset senders and anything the AI is unsure about wait for you. A "Test it" panel previews replies without sending. |
 | **Inbox → Autopilot** | Rules (all / questions / keywords / mentions) that draft or auto-post replies in your brand voice, with daily caps and safety: spam and abuse are never answered, negatives go to review. |
 | **Get started** | Step-by-step walkthroughs for connecting each app (what you need, each step, what you allow, what to do if something goes wrong), with Connect and Skip. Customers never see server setup details; admins get a Server setup card. |
 | **Apps** | One page per connected app (sidebar → Apps ▾): account stats, likes / views / shares / comments, a 30-day posting chart, delivery success, autopilot status, every post with its metrics, and that app's comments with replies. |
@@ -161,7 +162,7 @@ See [`.env.example`](.env.example) for every variable with comments. Summary:
 | `APP_BASE_URL` | ✅ | Public base URL (used for OAuth callbacks & signed media URLs) |
 | `BETTER_AUTH_SECRET` | ✅ | Session signing secret (32+ random bytes) |
 | `ENCRYPTION_KEY` | ✅ | Base64 32-byte key for AES-256-GCM token encryption |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | optional | Google sign-in |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | optional | Google sign-in, YouTube and Mail auto-reply (Gmail API) |
 | `RESEND_API_KEY` / `EMAIL_FROM` | optional | Verification & reset emails (logged to console in dev when unset) |
 | `GROQ_API_KEY` | for AI | Groq text generation |
 | `GEMINI_API_KEY` | for AI/docs | Gemini generation + document understanding |
@@ -201,6 +202,7 @@ OAuth callback URLs to register (replace the host for staging/production):
 | Instagram | `{APP_BASE_URL}/api/v1/social-accounts/instagram/callback` |
 | X | `{APP_BASE_URL}/api/v1/social-accounts/x/callback` |
 | Google sign-in | `{APP_BASE_URL}/api/auth/callback/google` |
+| Mail auto-reply (Gmail) | `{APP_BASE_URL}/api/v1/mail/callback` (and enable the Gmail API) |
 
 Important realities:
 
@@ -277,3 +279,7 @@ Status in the checklist is only marked ✅ when the implementation **and tests**
 ## License
 
 Proprietary — all rights reserved (change as appropriate).
+
+
+## Planning & automation
+Weekly posting slots, feed-to-draft imports, opt-in evergreen recycling, approvals, CSV import and best-time estimates: see [docs/AUTOMATION.md](docs/AUTOMATION.md).

@@ -10,18 +10,19 @@ import { Switch } from "@/components/ui/overlay";
 import { api, errorMessage } from "@/lib/api-client";
 import { COMMON_TIMEZONES } from "@/lib/time";
 
-export function WorkspaceForm({ ws, canEdit }: { ws: { name: string; timezone: string; documentRetentionDays: number; aiConsent: boolean }; canEdit: boolean }) {
+export function WorkspaceForm({ ws, canEdit }: { ws: { name: string; timezone: string; documentRetentionDays: number; aiConsent: boolean; requireApproval: boolean }; canEdit: boolean }) {
   const router = useRouter();
   const [name, setName] = useState(ws.name);
   const [tz, setTz] = useState(ws.timezone);
   const [retention, setRetention] = useState(ws.documentRetentionDays);
   const [consent, setConsent] = useState(ws.aiConsent);
+  const [approval, setApproval] = useState(ws.requireApproval);
   const [busy, setBusy] = useState(false);
 
   async function save() {
     setBusy(true);
     try {
-      await api("/workspace", { method: "PATCH", json: { name, timezone: tz, documentRetentionDays: retention, aiProcessingConsent: consent } });
+      await api("/workspace", { method: "PATCH", json: { name, timezone: tz, documentRetentionDays: retention, aiProcessingConsent: consent, requireApproval: approval } });
       toast.success("Settings saved");
       router.refresh();
     } catch (err) {
@@ -48,6 +49,16 @@ export function WorkspaceForm({ ws, canEdit }: { ws: { name: string; timezone: s
               ))}
             </Select>
           </Field>
+        </div>
+      </GlassCard>
+      <GlassCard>
+        <CardTitle description="Add a review step so nothing goes live without sign-off.">Approvals</CardTitle>
+        <div className="flex items-start justify-between gap-4 rounded-xl bg-black/20 p-4">
+          <div>
+            <p className="text-sm font-medium text-white">Require approval before publishing</p>
+            <p className="mt-1 text-sm text-fog">Editors submit posts for review; an admin or owner approves them. Unapproved posts can&apos;t be scheduled or published, including by automations.</p>
+          </div>
+          <Switch checked={approval} onCheckedChange={setApproval} label="Require approval" id="approval" />
         </div>
       </GlassCard>
       <GlassCard>

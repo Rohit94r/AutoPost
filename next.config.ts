@@ -14,7 +14,8 @@ if (process.env.S3_ENDPOINT && URL.canParse(process.env.S3_ENDPOINT)) {
 // bootstrap scripts unless nonces are used). Images may come from the configured storage CDN.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
+  `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com${isProd ? "" : " 'unsafe-eval'"}`,
+  "frame-src https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: https:",
@@ -37,10 +38,20 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   // Records that this app was upgraded by the security policy (read by `next upgrade`).
-  experimental: { agentUpgrade: "security" },
+  // workerThreads: shared hosts (Hostinger) block the loopback TCP that PostCSS child processes need.
+  experimental: { agentUpgrade: "security", turbopackPluginRuntimeStrategy: "workerThreads" },
   poweredByHeader: false,
   serverExternalPackages: ["sharp", "pino", "bullmq", "ioredis", "unpdf", "postgres"],
-  images: { remotePatterns: [{ protocol: "https", hostname: "**" }] },
+  // next/image only optimises our own bundled assets; user media is rendered with plain <img> from
+  // signed URLs. Allow just Google avatars and the configured storage host, never "**".
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "lh3.googleusercontent.com" },
+      ...(process.env.S3_ENDPOINT && URL.canParse(process.env.S3_ENDPOINT)
+        ? [{ protocol: new URL(process.env.S3_ENDPOINT).protocol.replace(":", "") as "http" | "https", hostname: new URL(process.env.S3_ENDPOINT).hostname }]
+        : []),
+    ],
+  },
   // Pages merged in the v2 navigation: Documents → Create post, Library → History, Autopilot → Inbox.
   // /studio is a real page now (the thirteen playbooks), so it must not redirect.
   async redirects() {

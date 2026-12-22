@@ -17,6 +17,28 @@ export const variantsOutput = z.object({
 });
 export type VariantsOutput = z.infer<typeof variantsOutput>;
 
+export const captionSuggestionsOutput = z.object({
+  suggestions: z
+    .array(
+      z.object({
+        angle: z.string().trim().min(1).max(40),
+        idea: z.string().trim().min(1).max(600),
+        variants: z
+          .array(
+            z.object({
+              platform: z.enum(PLATFORMS),
+              text: z.string().min(1).max(6000),
+              hashtags: z.array(z.string().max(60)).max(30).default([]),
+            }),
+          )
+          .min(1),
+      }),
+    )
+    .min(1)
+    .max(5),
+});
+export type CaptionSuggestionsOutput = z.infer<typeof captionSuggestionsOutput>;
+
 export const rewriteOutput = z.object({
   text: z.string().min(1).max(8000),
   changes: z.array(z.string().max(200)).max(8).default([]),

@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
  */
 test("landing page renders the hero and CTA", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Say it once.");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Write your idea once");
   await expect(page.getByRole("link", { name: /get started/i }).first()).toBeVisible();
 });
 

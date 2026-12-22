@@ -41,6 +41,13 @@ const FEATURES = [
     tail: "",
   },
   {
+    eyebrow: "Email auto-reply",
+    title: "Customer emails answered in your voice",
+    lead: "Connect Gmail and set tone, signature, hours and a daily limit.",
+    highlight: "Approve each reply, or let it run on its own,",
+    tail: "while newsletters and no-reply mail are skipped.",
+  },
+  {
     eyebrow: "Official APIs",
     title: "Encrypted tokens, zero passwords",
     lead: "Connect through official OAuth or signed webhooks.",

@@ -18,6 +18,13 @@ export const RATE_LIMITS = {
   uploadChunk: { bucket: "upload-chunk", limit: 600, windowSec: 60 },
   publish: { bucket: "publish", limit: 30, windowSec: 60 },
   oauth: { bucket: "oauth", limit: 10, windowSec: 60 },
+  // Unauthenticated surfaces are limited per client IP.
+  publicMedia: { bucket: "public-media", limit: 120, windowSec: 60 },
+  publicFeed: { bucket: "public-feed", limit: 60, windowSec: 60 },
+  webhook: { bucket: "webhook", limit: 600, windowSec: 60 },
+  health: { bucket: "health", limit: 60, windowSec: 60 },
+  contact: { bucket: "contact", limit: 5, windowSec: 600 },
+  authAttempt: { bucket: "auth-attempt", limit: 20, windowSec: 60 },
 } satisfies Record<string, RateLimitRule>;
 
 const memory = new Map<string, { count: number; resetAt: number }>();

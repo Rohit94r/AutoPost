@@ -1,7 +1,9 @@
 import "server-only";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db, type DbOrTx } from "@/server/db";
-import { notifications, workspaceMembers } from "@/server/db/schema";
+import { notifications, users, workspaceMembers } from "@/server/db/schema";
+import { env } from "@/server/env";
+import { emailConfigured, sendMail } from "@/server/mailer";
 import { logger } from "@/server/logger";
 
 export type NotificationType =
@@ -15,6 +17,24 @@ export type NotificationType =
   | "document_ready"
   | "document_failed"
   | "engagement_new";
+
+/** Only things that need attention leave the app by email; everything else stays in-app. */
+const EMAIL_TYPES = new Set<NotificationType>(["publish_failed", "publish_partial", "account_reconnect", "account_expiring"]);
+
+async function emailRecipients(userIds: string[], input: NotifyInput, conn: DbOrTx) {
+  const rows = await conn.select({ email: users.email }).from(users).where(and(inArray(users.id, userIds), eq(users.emailNotifications, true)));
+  const link = input.link ? new URL(input.link, env().APP_BASE_URL).toString() : env().APP_BASE_URL;
+  for (const r of rows) {
+    await sendMail({
+      to: r.email,
+      subject: `FLOWT: ${input.title}`,
+      text: `${input.title}\n\n${input.body ?? ""}\n\nOpen FLOWT: ${link}\n\nYou can turn these emails off in Settings → Account & security.`,
+      html: `<div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;padding:24px"><h2 style="margin:0 0 12px">${esc(input.title)}</h2><p>${esc(input.body ?? "")}</p><p><a href="${link}">Open FLOWT</a></p><p style="color:#666;font-size:13px">Turn these emails off in Settings → Account &amp; security.</p></div>`,
+    }).catch((err) => logger.warn({ err }, "notification email failed"));
+  }
+}
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export interface NotifyInput {
   workspaceId: string;
@@ -42,7 +62,7 @@ export async function notify(input: NotifyInput, conn: DbOrTx = db) {
           .filter((m) => m.role !== "viewer")
           .map((m) => m.userId);
     if (!recipients.length) return;
-    await conn
+    const inserted = await conn
       .insert(notifications)
       .values(
         recipients.map((userId) => ({
@@ -56,7 +76,9 @@ export async function notify(input: NotifyInput, conn: DbOrTx = db) {
           dedupeKey: input.dedupeKey ?? null,
         })),
       )
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ userId: notifications.userId });
+    if (EMAIL_TYPES.has(input.type) && emailConfigured() && inserted.length) await emailRecipients(inserted.map((r) => r.userId), input, conn);
   } catch (err) {
     logger.error({ err, type: input.type }, "failed to create notification");
   }

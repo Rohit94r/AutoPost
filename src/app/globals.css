@@ -7,7 +7,7 @@
   --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
   --font-display: var(--font-newsreader), "Newsreader", ui-serif, Georgia, serif;
 
-  /* Editorial light/dark system tokens (matched to mailcheap.airoplan) */
+  /* Editorial light/dark system tokens */
   --color-site: var(--site);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -237,8 +237,8 @@
 }
 @keyframes saving-cycle {
   0% { opacity: 0; filter: blur(0.06em); translate: 0 0.3em; }
-  8%, 28% { opacity: 1; filter: blur(0); translate: 0 0; }
-  33%, 100% { opacity: 0; filter: blur(0.06em); translate: 0 -0.25em; }
+  6%, 21% { opacity: 1; filter: blur(0); translate: 0 0; }
+  25%, 100% { opacity: 0; filter: blur(0.06em); translate: 0 -0.25em; }
 }
 
 .animate-enter {
@@ -254,7 +254,7 @@
   animation: 2.4s cubic-bezier(0.2, 0, 0, 1) infinite globe-pulse;
 }
 .animate-saving-cycle {
-  animation: 9s cubic-bezier(0.2, 0, 0, 1) infinite saving-cycle;
+  animation: 12s cubic-bezier(0.2, 0, 0, 1) infinite saving-cycle;
   animation-delay: calc(var(--cycle, 0) * 3s);
 }
 

@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 
 const ITEMS = [
   ["/settings", "Workspace & privacy"],
+  ["/settings/team", "Team"],
   ["/settings/usage", "Usage & plan"],
   ["/settings/security", "Account & security"],
 ] as const;

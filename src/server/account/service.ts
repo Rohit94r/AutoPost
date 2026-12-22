@@ -3,6 +3,10 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { audit } from "@/server/audit";
 import { db } from "@/server/db";
 import {
+  contentComments,
+  feedSources,
+  postingSlots,
+  recycleRules,
   auditLogs,
   brandProfiles,
   contentItems,
@@ -24,7 +28,7 @@ import { storage } from "@/server/storage";
 /** Export everything in a workspace as JSON (no tokens, no file bytes). */
 export async function exportWorkspace(workspaceId: string) {
   const [ws] = await db.select().from(workspaces).where(eq(workspaces.id, workspaceId));
-  const [brands, content, variants, accounts, jobs, posts, docs, extractions, media, logs] = await Promise.all([
+  const [brands, content, variants, accounts, jobs, posts, docs, extractions, media, logs, slots, feeds, rules, comments] = await Promise.all([
     db.select().from(brandProfiles).where(eq(brandProfiles.workspaceId, workspaceId)),
     db.select().from(contentItems).where(eq(contentItems.workspaceId, workspaceId)),
     db.select().from(contentVariants).where(eq(contentVariants.workspaceId, workspaceId)),
@@ -38,8 +42,12 @@ export async function exportWorkspace(workspaceId: string) {
     db.select().from(documentExtractions).where(eq(documentExtractions.workspaceId, workspaceId)),
     db.select({ id: mediaAssets.id, kind: mediaAssets.kind, originalFilename: mediaAssets.originalFilename, createdAt: mediaAssets.createdAt }).from(mediaAssets).where(eq(mediaAssets.workspaceId, workspaceId)),
     db.select().from(auditLogs).where(eq(auditLogs.workspaceId, workspaceId)),
+    db.select().from(postingSlots).where(eq(postingSlots.workspaceId, workspaceId)),
+    db.select().from(feedSources).where(eq(feedSources.workspaceId, workspaceId)),
+    db.select().from(recycleRules).where(eq(recycleRules.workspaceId, workspaceId)),
+    db.select().from(contentComments).where(eq(contentComments.workspaceId, workspaceId)),
   ]);
-  return { exportedAt: new Date().toISOString(), workspace: ws, brandProfiles: brands, content, variants, socialAccounts: accounts, publishingJobs: jobs.map(({ payloadSnapshot, ...j }) => ({ ...j, payloadSnapshot })), publishedPosts: posts, documents: docs, documentExtractions: extractions, media, auditLogs: logs };
+  return { exportedAt: new Date().toISOString(), workspace: ws, brandProfiles: brands, content, variants, socialAccounts: accounts, publishingJobs: jobs.map(({ payloadSnapshot, ...j }) => ({ ...j, payloadSnapshot })), publishedPosts: posts, documents: docs, documentExtractions: extractions, media, auditLogs: logs, postingSlots: slots, feedSources: feeds, recycleRules: rules, contentComments: comments };
 }
 
 /**

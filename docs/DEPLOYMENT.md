@@ -40,7 +40,7 @@ Put Caddy or Nginx in front for HTTPS. Use managed Postgres and Redis, or the se
    | `BETTER_AUTH_SECRET`, `ENCRYPTION_KEY`, `CRON_SECRET` | from step 3 |
    | `GROQ_API_KEY`, `GEMINI_API_KEY` | AI providers |
    | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME`, `ADMIN_EMAILS` | your login (created on the first deploy only) |
-   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | "Sign in with Google" (redirect URI `https://app.yourdomain.com/api/auth/callback/google`); also usable for YouTube |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | "Sign in with Google" (redirect URI `https://app.yourdomain.com/api/auth/callback/google`); also usable for YouTube and **Mail auto-reply** (see below) |
    | `RESEND_API_KEY`, `EMAIL_FROM` | verification and password-reset emails (verify your domain in Resend) |
    | `REDIS_URL` | optional (Upstash `rediss://…`), for rate limits shared across instances |
    | platform keys | see [PLATFORMS.md](PLATFORMS.md) |
@@ -58,6 +58,26 @@ Limits to know: functions run for up to 300 s (Hobby and Pro), so very large vid
 ### How customers connect their accounts
 
 You create **one developer app per platform** (once) and put its keys in Vercel. After that every customer just clicks **Connect** and signs in to their own Instagram, LinkedIn, X… account; they never handle API keys. Bluesky, Mastodon, Telegram, Discord, WordPress and Your website need no keys from you: customers paste an app password, token or URL instead.
+
+## Option D: Hostinger Business (Node.js web app, cron mode)
+
+Hostinger Business shared hosting runs Node.js apps from hPanel but gives you **MySQL only and no Redis or long-running worker**. FLOWT needs PostgreSQL, so use a hosted Postgres and cron mode (the same model as Vercel).
+
+1. **Database.** Create a free Neon (or Supabase) Postgres project. Copy `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED`.
+2. **Secrets.** Generate `BETTER_AUTH_SECRET`, `ENCRYPTION_KEY` (base64) and `CRON_SECRET` (hex) as in Option C. Keep an offline copy of `ENCRYPTION_KEY`.
+3. **Create the app.** hPanel → Websites → Add website → **Node.js Apps** → import this GitHub repo (or upload a zip). Settings:
+   - Framework: Next.js, Node 22, package manager pnpm (or npm if pnpm is not offered)
+   - Build command: `pnpm install --frozen-lockfile && pnpm db:migrate && pnpm build`
+   - Start command: `pnpm start` (listens on the `PORT` Hostinger provides)
+4. **Environment variables** (hPanel → the app → Environment): the table in Option C, plus `BACKGROUND_MODE=cron`. Leave `REDIS_URL` empty. Leave `STORAGE_DRIVER` empty to store files in Postgres, or use Cloudflare R2 with `STORAGE_DRIVER=s3` for heavy video (shared hosting has a small disk and process memory limit).
+5. **Create your admin login once**, from your laptop with the production `DATABASE_URL` exported: `pnpm db:seed -- --if-missing` (needs `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`).
+6. **Domain + SSL.** Point your domain to the app in hPanel and enable the free SSL. Set `APP_BASE_URL` to the final `https://` URL (no trailing slash) and redeploy. Register `APP_BASE_URL/api/auth/callback/...` redirect URLs with each platform (Get started → Server setup lists them).
+7. **Scheduler (required).** hPanel → Advanced → Cron Jobs → every minute:
+   `curl -fsS -H "Authorization: Bearer <CRON_SECRET>" https://app.yourdomain.com/api/cron/tick >/dev/null`
+   Without this, scheduled posts only publish while someone is using the app.
+8. **Verify.** `https://app.yourdomain.com/api/health` returns OK, sign in, open **Get started**, connect one account and publish a test post.
+
+If the app hits Hostinger's CPU/memory limits (image processing with `sharp`, large videos), move to a VPS (Option A) or Vercel (Option C); the code and database are identical.
 
 ## Production checklist for env
 
@@ -91,3 +111,20 @@ Test a restore into staging at least quarterly.
 - Sensitive keys (tokens, secrets, passwords, prompts, document text) are redacted by the logger.
 - `/admin` shows queue depth, recent failures and AI latency. Alert on: health 503, a growing `failed` count, delayed-queue lag > 5 min.
 - Optional: forward stdout to Datadog, Grafana Loki, Better Stack or Sentry (add an SDK in `instrumentation.ts`).
+
+
+## Optional hardening & monitoring
+- `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` — Cloudflare Turnstile on sign-in/sign-up (both required).
+- `SENTRY_DSN` — forwards unhandled server errors (type, message, route only).
+- Migration `0006_automation_2fa_approval` adds posting slots, feeds, recycling, comments, contact messages, 2FA table and the approval columns/statuses; run `pnpm db:migrate` before deploying.
+
+## Mail auto-reply (Gmail)
+
+Customers connect their own Gmail from **Mail auto-reply** in the app. FLOWT reads new mail and sends replies through the Gmail API, using the same Google OAuth client as sign-in. One-time setup in Google Cloud:
+
+1. **APIs & Services → Library → Gmail API → Enable** (same project as `GOOGLE_CLIENT_ID`).
+2. **OAuth client → Authorized redirect URIs:** add `https://app.yourdomain.com/api/v1/mail/callback`.
+3. **OAuth consent screen → Scopes:** add `gmail.readonly` and `gmail.send`. Both are *restricted* scopes: while the app is in "Testing", only the test users you list (up to 100) can connect; for everyone else Google requires app verification (and, for restricted scopes, a security assessment). Plan for this before opening it to customers.
+4. Nothing else to run: mail is checked by the same scheduler as everything else (`/api/cron/tick` in cron mode, or the worker's `mail` job). On Vercel Hobby the scheduler runs once a day, plus while people use the app, so replies are delayed; use Pro (`* * * * *`) or an external every-minute scheduler for timely replies.
+
+Safety defaults: auto-reply starts **off**, in **approve-first** mode; mail that arrived before it was switched on is never answered; newsletters, no-reply and automated mail are skipped; each conversation is answered at most once.
