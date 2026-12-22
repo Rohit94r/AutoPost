@@ -10,7 +10,8 @@ import { logger } from "@/server/logger";
 import type { PlanId } from "@/lib/plans";
 
 export const billingEnabled = () => {
-  const e = env();
+  // Read directly: static pages call this at build time, when the server secrets env() requires may be absent.
+  const e = process.env;
   return Boolean(e.STRIPE_SECRET_KEY && e.STRIPE_WEBHOOK_SECRET && e.STRIPE_PRICE_PRO && e.STRIPE_PRICE_TEAM);
 };
 
